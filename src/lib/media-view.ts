@@ -1,0 +1,72 @@
+import type { MediaKind } from './media-rules';
+
+/** One item as guests and the live screen see it. Links are signed and expire. */
+export interface MediaView {
+  id: string;
+  kind: MediaKind;
+  url: string;
+  thumbnailUrl: string | null;
+  /** Same file, sent as a download under `fileName`. */
+  downloadUrl: string;
+  fileName: string;
+  mimeType: string;
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  capturedAt: string;
+  by: string | null;
+  isFeatured: boolean;
+}
+
+export interface GalleryPage {
+  items: MediaView[];
+  nextCursor: string | null;
+}
+
+/** The first page also carries the pictures the hosts marked. */
+export interface FirstGalleryPage extends GalleryPage {
+  favourites: MediaView[];
+}
+
+/** One answer to the live screen. */
+export interface LiveResponse {
+  locked: boolean;
+  revealAt: string | null;
+  isActive: boolean;
+  mediaCount: number;
+  serverTime: string;
+  /** Became visible since the last question, oldest first. */
+  items: MediaView[];
+  /** Asked about, but no longer for guests to see. */
+  gone: string[];
+}
+
+/** What the host sees on top of that. */
+export interface HostMediaView extends MediaView {
+  guestId: string;
+  sizeBytes: number;
+  isApproved: boolean;
+  isHidden: boolean;
+  hasClean: boolean;
+}
+
+export const HOST_FILTERS = ['all', 'pending', 'approved', 'featured', 'hidden'] as const;
+export type HostFilter = (typeof HOST_FILTERS)[number];
+
+export interface GuestSummary {
+  id: string;
+  name: string | null;
+  items: number;
+  isBlocked: boolean;
+}
+
+export interface HostGalleryPage {
+  items: HostMediaView[];
+  nextCursor: string | null;
+}
+
+/** The first page also tells how much there is under each filter, and who sent it. */
+export interface FirstHostPage extends HostGalleryPage {
+  counts: Record<HostFilter, number>;
+  guests: GuestSummary[];
+}

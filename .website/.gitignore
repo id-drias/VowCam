@@ -1,0 +1,6 @@
+# This folder holds the VowCam website, a project of its own beside the app.
+# The dot in the folder's name keeps the site out of the app's TypeScript check.
+# The lines below keep it out of the app's Tailwind build and out of the app's Git history.
+/vowcam-site/
+# The website's first version, kept for reference only.
+/first-version/

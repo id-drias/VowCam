@@ -1,0 +1,55 @@
+import 'server-only';
+import { BRAND } from '@/lib/brand';
+import { textOn } from '@/lib/color';
+import { displayUrl, guestUrl } from '@/lib/guest-url';
+import { PLANS } from '@/lib/plans';
+import { MAX_SIGN_STEPS, PAPERS, type Paper, type SignStyle, type SignText } from '@/lib/signs';
+import type { EventRow } from '@/server/db/schema';
+import { Sheet } from './sheet';
+import { acrylicTemplate } from './templates/acrylic';
+import { filmTemplate } from './templates/film';
+import type { SignTemplate } from './templates/shared';
+import { readsRightToLeft } from './text';
+import { tentTemplate } from './templates/tent';
+
+export interface SignRequest extends SignText {
+  style: SignStyle;
+  paper: Paper;
+  background: 'color' | 'white';
+}
+
+function templateFor({ style, background }: SignRequest): SignTemplate {
+  if (style === 'tent') return tentTemplate;
+  if (style === 'film') return filmTemplate;
+  return acrylicTemplate(background);
+}
+
+export async function drawSign(event: EventRow, appUrl: string, request: SignRequest): Promise<Sheet> {
+  const { width, height } = PAPERS[request.paper];
+  const sheet = new Sheet(width, height);
+  await templateFor(request).draw(sheet, {
+    title: request.title || event.title,
+    message: request.message,
+    steps: request.steps
+      .split('\n')
+      .map((step) => step.trim())
+      .filter(Boolean)
+      .slice(0, MAX_SIGN_STEPS),
+    qrText: guestUrl(appUrl, event),
+    displayUrl: displayUrl(appUrl, event.slug),
+    code: event.requireJoinCode ? event.joinCode : null,
+    codeLabel: request.codeLabel,
+    accent: event.accentColor,
+    onAccent: textOn(event.accentColor),
+    credit: PLANS[event.tier].removeBranding ? null : `Made with ${BRAND.name}`,
+    rightToLeft: readsRightToLeft(request.message || request.steps || request.title || event.title),
+  });
+  return sheet;
+}
+
+/** The bare code for people who design their own stationery. */
+export function drawQrOnly(event: EventRow, appUrl: string): Sheet {
+  const sheet = new Sheet(100, 100);
+  sheet.qr(guestUrl(appUrl, event), 0, 0, 100);
+  return sheet;
+}

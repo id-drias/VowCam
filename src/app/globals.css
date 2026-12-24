@@ -1,0 +1,416 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Special Gothic';
+  src: url('/fonts/special-gothic-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Special Gothic';
+  src: url('/fonts/special-gothic-latin-ext.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Special Gothic Expanded One';
+  src: url('/fonts/special-gothic-expanded-latin.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Special Gothic Expanded One';
+  src: url('/fonts/special-gothic-expanded-latin-ext.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Arabic names and the Arabic guest pages. Only downloaded when Arabic text is on screen. */
+@font-face {
+  font-family: 'Plex Arabic';
+  src: url('/fonts/plex-arabic-400.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: 'Plex Arabic';
+  src: url('/fonts/plex-arabic-700.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+/* The display face has one weight. Its Arabic partner is the bold cut, so headings weigh the same in both scripts. */
+@font-face {
+  font-family: 'Plex Arabic Display';
+  src: url('/fonts/plex-arabic-700.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /*
+   * Two inks on white stock. A colour negative is amber; printed, it turns into
+   * the opposite colour. These two are exact inverses, so "still developing" is
+   * amber and "developed" is blue everywhere in the product.
+   */
+  --color-blue: #0f5bd7;
+  --color-blue-dark: #0b47ab;
+  --color-amber: #f0a428;
+  --color-amber-dark: #dd8f10;
+
+  --color-ink: #13235b;
+  --color-ink-soft: #4a5a8f;
+  --color-tint: #e9f0fc;
+  --color-tint-2: #cfdff8;
+  --color-amber-tint: #fdf1da;
+  --color-red: #c5291a;
+  --color-red-tint: #fce8e5;
+  --color-green: #1a7d44;
+
+  --font-sans: 'Special Gothic', 'Plex Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Special Gothic Expanded One', 'Special Gothic', 'Plex Arabic Display', system-ui, sans-serif;
+
+  --radius-*: initial;
+  --radius-card: 4px;
+  --radius-print: 2px;
+  --radius-full: 9999px;
+
+  --shadow-*: initial;
+  --shadow-print: 0 1px 1px rgb(19 35 91 / 0.18), 0 6px 14px -4px rgb(19 35 91 / 0.28);
+
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-white);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--color-amber);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+  /* Amber disappears on amber: switch the ring to ink there. */
+  .on-amber :focus-visible,
+  .on-amber:focus-visible {
+    outline-color: var(--color-ink);
+  }
+}
+
+@layer components {
+  /* The tear line between a ticket and its stub. */
+  .perforation {
+    background-image: radial-gradient(circle, currentColor 1.5px, transparent 1.6px);
+    background-size: 9px 9px;
+    background-position: center;
+  }
+  .perforation-y {
+    width: 9px;
+    background-repeat: repeat-y;
+  }
+  .perforation-x {
+    height: 9px;
+    background-repeat: repeat-x;
+  }
+
+  /* 35mm sprocket holes, punched through to whatever is behind. */
+  .sprockets {
+    --hole: 12px;
+    height: 22px;
+    background-color: currentColor;
+    mask: radial-gradient(circle, #000 0 0) 0 0 / 100% 100% no-repeat, linear-gradient(#000 0 0) center / 100% 100%;
+    background-image: none;
+  }
+
+  /* Order-form tick box: a square you could tick with a ballpoint. */
+  .tick {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 1.375rem;
+    height: 1.375rem;
+    border: 2px solid currentColor;
+    border-radius: 2px;
+    background: var(--color-white);
+  }
+  .tick svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin: -0.45rem -0.2rem 0 0.1rem;
+    stroke: var(--color-blue);
+    stroke-width: 3.2;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 34;
+    stroke-dashoffset: 34;
+    overflow: visible;
+    transition: stroke-dashoffset 180ms var(--ease-snap);
+  }
+  :checked + .tick svg,
+  :checked ~ .tick svg,
+  [aria-checked='true'] > .tick svg {
+    stroke-dashoffset: 0;
+  }
+  :focus-visible + .tick,
+  :focus-visible ~ .tick {
+    outline: 3px solid var(--color-amber);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer components {
+  /*
+   * A white sheet in "difference" mode inverts whatever is under it, so for a
+   * few frames the page is its own negative: blue turns amber, amber turns blue.
+   */
+  .negative-flash {
+    position: absolute;
+    inset: -100vh -100vw;
+    z-index: 30;
+    background: #fff;
+    mix-blend-mode: difference;
+    pointer-events: none;
+    animation: negative-flash 240ms steps(1, end) forwards;
+  }
+  @keyframes negative-flash {
+    0% {
+      opacity: 1;
+    }
+    60% {
+      opacity: 0.94;
+    }
+    100% {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
+  .print-drop {
+    animation: print-drop 620ms 90ms var(--ease-snap) backwards;
+  }
+  @keyframes print-drop {
+    from {
+      transform: translate(-50%, -6%) rotate(0deg) scale(0.94);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .negative-flash {
+      display: none;
+    }
+  }
+}
+
+/* ── Guest camera ─────────────────────────────────────────────────────────── */
+
+@layer components {
+  .camera-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: #000;
+    color: #fff;
+    overscroll-behavior: none;
+    /* Pinching belongs to the camera zoom here. Everywhere else it zooms the page. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .finder-area {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    container-type: size;
+    margin-top: env(safe-area-inset-top);
+  }
+  /* A 3:4 picture, as large as the space allows. What you see is what you get. */
+  .finder {
+    position: relative;
+    overflow: hidden;
+    width: min(100cqw, 75cqh);
+    aspect-ratio: 3 / 4;
+    background: var(--color-ink);
+  }
+  .camera-body {
+    position: relative;
+    flex: none;
+    container-type: inline-size;
+    background: var(--sleeve);
+    color: var(--print);
+    border-top: 6px solid var(--color-ink);
+    padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    .camera-screen {
+      flex-direction: row;
+    }
+    .finder-area {
+      margin-top: 0;
+      margin-inline-start: env(safe-area-inset-left);
+    }
+    .finder {
+      width: min(100cqw, 133.33cqh);
+      aspect-ratio: 4 / 3;
+    }
+    .camera-body {
+      width: 19rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      border-top: 0;
+      border-inline-start: 6px solid var(--color-ink);
+      padding-inline-end: env(safe-area-inset-right);
+    }
+  }
+
+  /* The live screen: one or two pictures, as large as fits without cropping any. */
+  .slide-pictures {
+    --gap: 1.2vh;
+    display: flex;
+    gap: var(--gap);
+    height: min(100vh, calc((100vw - var(--gaps) * var(--gap)) / var(--beside)));
+  }
+  .slide-pictures > figure {
+    height: 100%;
+  }
+  @media (orientation: portrait) {
+    .slide-pictures {
+      flex-direction: column;
+      width: min(100vw, calc((100vh - var(--gaps) * var(--gap)) / var(--stacked)));
+      height: auto;
+    }
+    .slide-pictures > figure {
+      width: 100%;
+      height: auto;
+    }
+  }
+
+  .shutter-blink {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    animation: shutter-blink 130ms linear;
+  }
+  @keyframes shutter-blink {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  .counter-roll {
+    animation: counter-roll 480ms 120ms var(--ease-snap) backwards;
+  }
+  @keyframes counter-roll {
+    from {
+      transform: translateY(-100%);
+    }
+  }
+
+  .wheel-turn {
+    animation: wheel-turn 560ms 60ms steps(9, end);
+  }
+  @keyframes wheel-turn {
+    to {
+      transform: translateX(-40.5px);
+    }
+  }
+}
+
+/* ── Gallery ──────────────────────────────────────────────────────────────── */
+
+@layer components {
+  /*
+   * The reveal. The page is still the colour of the negative; each picture is
+   * inverted, fades to blank stock, then comes up as a positive, one after another.
+   */
+  .develop-page,
+  .develop-page > header {
+    animation: develop-page 2400ms ease-out;
+  }
+  @keyframes develop-page {
+    0%,
+    35% {
+      background-color: var(--color-amber);
+    }
+  }
+  .develop img {
+    animation: develop 1900ms calc(250ms + var(--order) * 95ms) ease-in-out backwards;
+  }
+  @keyframes develop {
+    0%,
+    20% {
+      filter: invert(1) sepia(1) saturate(3.2) hue-rotate(-14deg) brightness(1.02);
+    }
+    55% {
+      filter: invert(0.5) sepia(0.7) saturate(2) hue-rotate(-6deg) brightness(1.5);
+    }
+    100% {
+      filter: invert(0) sepia(0) saturate(1) hue-rotate(0deg) brightness(1);
+    }
+  }
+}

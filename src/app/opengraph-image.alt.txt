@@ -1,0 +1,1 @@
+SnapVault: Guests scan a QR code, get a disposable camera in their browser, and every photo develops into one shared gallery.

@@ -1,0 +1,224 @@
+import 'fake-indexeddb/auto';
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addToQueue, finishRaw, getFiles, getSession, listQueue, patchItem, queueDb, saveSession, type QueuedItem } from '@/client/queue/db';
+import { retryDelay, syncQueue } from '@/client/queue/sync';
+
+const EVENT = 'event-1';
+
+/** A pretend server that remembers bookings, with a switch for the network. */
+function fakeServer() {
+  const server = {
+    online: true,
+    requests: [] as string[],
+    bookings: new Map<string, { mediaId: string; done: boolean }>(),
+    files: new Map<string, number>(),
+    shotsUsed: 0,
+    inFlight: 0,
+    maxInFlight: 0,
+    refuse: null as null | ((path: string) => { status: number; error: string; headers?: Record<string, string> } | null),
+    dropAfter: null as null | string,
+  };
+  const reply = (body: unknown, status = 200, headers = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const path = String(input);
+    if (!server.online) throw new TypeError('Failed to fetch');
+    server.requests.push(`${init.method} ${path.replace(/[0-9a-f-]{36}/g, ':id')}`);
+    server.inFlight++;
+    server.maxInFlight = Math.max(server.maxInFlight, server.inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    server.inFlight--;
+    const refusal = server.refuse?.(path);
+    if (refusal) return reply({ error: refusal.error }, refusal.status, refusal.headers);
+
+    if (path.endsWith('/join')) return reply({ token: 'fresh-token', guest: { shotsUsed: 0 } });
+    if (path.endsWith('/uploads')) {
+      const body = JSON.parse(String(init.body)) as { clientId: string };
+      let booking = server.bookings.get(body.clientId);
+      if (!booking) {
+        booking = { mediaId: randomUUID(), done: false };
+        server.bookings.set(body.clientId, booking);
+        server.shotsUsed++;
+      }
+      const target = (name: string) => ({ url: `https://bucket/${body.clientId}/${name}`, method: 'PUT', headers: {} });
+      return reply({
+        ...booking,
+        shotsUsed: server.shotsUsed,
+        targets: booking.done ? null : { original: target('original'), thumbnail: target('thumbnail'), clean: null },
+      });
+    }
+    if (path.startsWith('https://bucket/')) {
+      server.files.set(path, (init.body as ArrayBuffer).byteLength);
+      if (server.dropAfter && path.includes(server.dropAfter)) {
+        server.online = false;
+        throw new TypeError('connection lost');
+      }
+      return new Response(null, { status: 200 });
+    }
+    if (path.endsWith('/complete')) {
+      const mediaId = path.split('/').at(-2);
+      for (const booking of server.bookings.values()) if (booking.mediaId === mediaId) booking.done = true;
+      return reply({ mediaId });
+    }
+    return reply({ error: 'not_found' }, 404);
+  });
+  return server;
+}
+
+async function shoot(overrides: Partial<QueuedItem> = {}): Promise<string> {
+  const clientId = randomUUID();
+  await addToQueue(
+    {
+      clientId, eventId: EVENT, slug: 'sarah-and-leo', kind: 'PHOTO', source: 'camera', mimeType: 'image/jpeg', sizeBytes: 100,
+      width: 3, height: 4, durationMs: null, capturedAt: new Date().toISOString(), filename: null, reserved: false,
+      state: 'waiting', reason: null, film: null, attempts: 0, nextAttemptAt: 0, createdAt: Date.now(), ...overrides,
+    },
+    { clientId, original: new ArrayBuffer(100), thumbnail: new ArrayBuffer(10), clean: null },
+  );
+  return clientId;
+}
+
+let server: ReturnType<typeof fakeServer>;
+
+beforeEach(async () => {
+  const db = await queueDb();
+  await Promise.all([db.clear('items'), db.clear('files'), db.clear('sessions')]);
+  await saveSession({ eventId: EVENT, slug: 'sarah-and-leo', token: 'token', key: 'K7M2PQ', displayName: 'Nora', shotsUsed: 0 });
+  server = fakeServer();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the upload queue', () => {
+  it('books, sends and confirms each shot, then forgets it', async () => {
+    const clientId = await shoot();
+    await syncQueue();
+    expect(server.requests).toEqual([
+      'POST /api/e/sarah-and-leo/uploads',
+      'PUT https://bucket/:id/original',
+      'PUT https://bucket/:id/thumbnail',
+      'POST /api/e/sarah-and-leo/uploads/:id/complete',
+    ]);
+    expect(await listQueue()).toEqual([]);
+    expect(await getFiles(clientId)).toBeUndefined();
+    expect((await getSession(EVENT))?.shotsUsed).toBe(1);
+  });
+
+  it('keeps everything while offline and sends it all when the signal returns', async () => {
+    server.online = false;
+    const ids = [await shoot(), await shoot(), await shoot()];
+    await syncQueue();
+    const waiting = await listQueue();
+    expect(waiting).toHaveLength(3);
+    expect(waiting.some((item) => item.attempts === 1 && item.nextAttemptAt > Date.now())).toBe(true);
+    expect((await getFiles(ids[0]!))?.original.byteLength).toBe(100);
+
+    server.online = true;
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect(server.files.size).toBe(6);
+  });
+
+  it('does not use a second shot when the connection drops halfway', async () => {
+    const clientId = await shoot();
+    server.dropAfter = `${clientId}/original`;
+    await syncQueue();
+    expect((await listQueue())[0]).toMatchObject({ reserved: true, state: 'waiting' });
+
+    server.dropAfter = null;
+    server.online = true;
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect(server.shotsUsed).toBe(1);
+  });
+
+  it('respects the wait between tries unless told the signal is back', async () => {
+    const clientId = await shoot({ createdAt: Date.now() - 1000 });
+    await patchItem(clientId, { attempts: 3, nextAttemptAt: Date.now() + 60_000 });
+    await syncQueue();
+    expect(server.requests).toEqual([]);
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+  });
+
+  it('signs in on the first upload when the guest started shooting without signal', async () => {
+    await saveSession({ eventId: EVENT, slug: 'sarah-and-leo', token: null, key: 'K7M2PQ', displayName: 'Nora', shotsUsed: 0 });
+    await shoot();
+    await syncQueue();
+    expect(server.requests[0]).toBe('POST /api/e/sarah-and-leo/join');
+    expect((await getSession(EVENT))?.token).toBe('fresh-token');
+    expect(await listQueue()).toEqual([]);
+  });
+
+  it('keeps a refused photo on the phone with the reason', async () => {
+    const clientId = await shoot();
+    server.refuse = (path) => (path.endsWith('/uploads') ? { status: 403, error: 'shot_limit' } : null);
+    await syncQueue();
+    expect(await listQueue()).toMatchObject([{ clientId, state: 'rejected', reason: 'shot_limit' }]);
+    expect(await getFiles(clientId)).toBeDefined();
+    server.requests.length = 0;
+    await syncQueue({ force: true });
+    expect(server.requests).toEqual([]);
+  });
+
+  it('waits as long as the server asks when it is busy', async () => {
+    await shoot();
+    server.refuse = () => ({ status: 429, error: 'too_many_requests', headers: { 'Retry-After': '30' } });
+    await syncQueue();
+    const [item] = await listQueue();
+    expect(item!.state).toBe('waiting');
+    expect(item!.nextAttemptAt - Date.now()).toBeGreaterThan(25_000);
+  });
+
+  it('joins again if the server no longer knows the phone', async () => {
+    await shoot();
+    server.refuse = (path) => (path.endsWith('/uploads') ? { status: 401, error: 'session_required' } : null);
+    await syncQueue();
+    server.refuse = null;
+    await syncQueue({ force: true });
+    expect(server.requests).toContain('POST /api/e/sarah-and-leo/join');
+    expect(await listQueue()).toEqual([]);
+  });
+
+  it('sends a batch two at a time, once each, even when asked to start several times', async () => {
+    await Promise.all(Array.from({ length: 9 }, () => shoot()));
+    await Promise.all([syncQueue(), syncQueue({ force: true }), syncQueue()]);
+    expect(await listQueue()).toEqual([]);
+    expect(server.shotsUsed).toBe(9);
+    expect(server.maxInFlight).toBe(2);
+    expect(server.requests.filter((request) => request.endsWith('/original'))).toHaveLength(9);
+  });
+
+  it('treats a hotel Wi-Fi login page as no connection', async () => {
+    await shoot();
+    vi.stubGlobal('fetch', async () => new Response('<html>Welcome to the hotel</html>', { status: 200 }));
+    await syncQueue();
+    expect(await listQueue()).toMatchObject([{ state: 'waiting', attempts: 1 }]);
+  });
+
+  it('holds a raw shot back until it is developed, and keeps the raw frame only when asked', async () => {
+    const film = { look: 'golden' as const, stamp: null, seed: 1 };
+    const plain = await shoot({ state: 'raw', film: { ...film, keepClean: false } });
+    const both = await shoot({ state: 'raw', film: { ...film, keepClean: true } });
+    await syncQueue({ force: true });
+    expect(server.requests).toEqual([]);
+
+    server.online = false;
+    for (const id of [plain, both]) await finishRaw(id, { image: new ArrayBuffer(70), thumbnail: new ArrayBuffer(7) });
+    expect(await listQueue()).toMatchObject([
+      { state: 'waiting', film: null, sizeBytes: 70 },
+      { state: 'waiting', film: null, sizeBytes: 70 },
+    ]);
+    expect((await getFiles(plain))?.clean).toBeNull();
+    expect((await getFiles(both))?.clean?.byteLength).toBe(100);
+
+    // A late second finish must not overwrite what is already on its way.
+    await finishRaw(plain, { image: new ArrayBuffer(1), thumbnail: null });
+    expect((await getFiles(plain))?.original.byteLength).toBe(70);
+  });
+
+  it('backs off up to a minute', () => {
+    expect([1, 2, 3, 10].map(retryDelay)).toEqual([2000, 4000, 8000, 60_000]);
+  });
+});
