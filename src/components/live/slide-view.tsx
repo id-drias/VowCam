@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ratioOf, type Slide } from '@/client/live/playlist';
 import type { MediaView } from '@/lib/media-view';
 
@@ -12,16 +12,16 @@ interface SlideViewProps {
   /** Every picture on the slide has loaded, or will not. */
   onReady: (slideId: string) => void;
   onVideoEnd: () => void;
-  /** Addresses of clips this browser cannot play. Their still picture takes their place. */
-  unplayable: ReadonlySet<string>;
-  onUnplayable: (url: string) => void;
+  /** The clip cannot be played, so its still picture takes its place. */
+  isUnplayable: boolean;
+  onUnplayable: (slideId: string) => void;
 }
 
 /** A clip that makes no headway for this long is not going to. */
 const STUCK_MS = 8_000;
 
 /** One slide: a picture as large as the screen allows, or two portraits side by side (one above the other on an upright screen). */
-export function SlideView({ slide, role, paused, unplayable, onReady, onVideoEnd, onUnplayable }: SlideViewProps) {
+export function SlideView({ slide, role, paused, isUnplayable, onReady, onVideoEnd, onUnplayable }: SlideViewProps) {
   const { items } = slide;
   const [settled, setSettled] = useState(0);
   const allSettled = settled >= items.length;
@@ -29,6 +29,8 @@ export function SlideView({ slide, role, paused, unplayable, onReady, onVideoEnd
   useEffect(() => {
     if (allSettled) onReady(slide.id);
   }, [allSettled, onReady, slide.id]);
+
+  const giveUp = useCallback(() => onUnplayable(slide.id), [onUnplayable, slide.id]);
 
   const layout = {
     '--beside': items.reduce((sum, item) => sum + ratioOf(item), 0).toFixed(4),
@@ -55,8 +57,8 @@ export function SlideView({ slide, role, paused, unplayable, onReady, onVideoEnd
               order={index}
               onSettled={() => setSettled((count) => count + 1)}
               onVideoEnd={onVideoEnd}
-              playable={!unplayable.has(item.url)}
-              onUnplayable={onUnplayable}
+              playable={!isUnplayable}
+              onUnplayable={giveUp}
             />
             {item.by && (
               <figcaption className="absolute start-[1.6vh] bottom-[1.6vh] rounded-print bg-ink/85 px-[1.4vh] py-[0.7vh] text-[2.4vh] leading-tight font-semibold">
@@ -79,7 +81,7 @@ interface PictureProps {
   onSettled: () => void;
   onVideoEnd: () => void;
   playable: boolean;
-  onUnplayable: (url: string) => void;
+  onUnplayable: () => void;
 }
 
 function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd, playable, onUnplayable }: PictureProps) {
@@ -100,7 +102,11 @@ function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd
     let timer: ReturnType<typeof setTimeout>;
     const expectHeadway = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => !element.ended && onUnplayable(url), STUCK_MS);
+      timer = setTimeout(() => {
+        // Browsers pause clips in a tab nobody can see. That says nothing about the clip.
+        if (document.hidden) expectHeadway();
+        else if (!element.ended) onUnplayable();
+      }, STUCK_MS);
     };
     expectHeadway();
     element.addEventListener('timeupdate', expectHeadway);
@@ -108,7 +114,7 @@ function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd
       clearTimeout(timer);
       element.removeEventListener('timeupdate', expectHeadway);
     };
-  }, [onUnplayable, paused, showing, url]);
+  }, [onUnplayable, paused, showing]);
 
   if (playsClip) {
     return (
@@ -122,11 +128,11 @@ function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd
         preload="auto"
         onLoadedData={(event) => {
           // Sound without a picture: the browser lacks the format of the picture.
-          if (event.currentTarget.videoWidth === 0) onUnplayable(url);
+          if (event.currentTarget.videoWidth === 0) onUnplayable();
           else onSettled();
         }}
         onEnded={onVideoEnd}
-        onError={() => onUnplayable(url)}
+        onError={onUnplayable}
         className="h-full w-full object-cover"
       />
     );

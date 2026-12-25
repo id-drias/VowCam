@@ -31,12 +31,15 @@ const LONGEST_CLIP_MS = 60_000;
 /** Long enough to say that a show of nothing but unplayable clips does not race. */
 const NOTHING_TO_SEE_MS = 1_000;
 
-/** Six seconds each, except clips, which play to the end. `unplayable` holds the addresses of clips this browser cannot show. */
-export function slideTime({ items: [item] }: Slide, unplayable: ReadonlySet<string>): number {
+/** Six seconds each, except clips, which play to the end. A clip that cannot be played shows its still picture. */
+export function slideTime({ items: [item] }: Slide, isUnplayable: boolean): number {
   if (item?.kind !== 'VIDEO') return SLIDE_MS;
-  if (!unplayable.has(item.url)) return LONGEST_CLIP_MS;
+  if (!isUnplayable) return LONGEST_CLIP_MS;
   return item.thumbnailUrl ? SLIDE_MS : NOTHING_TO_SEE_MS;
 }
+
+/** How many of a batch jump the queue. With hundreds approved at once, a photo taken a minute later would wait for all of them. */
+const MAX_NEWS = 40;
 
 interface AddOptions {
   asNew: boolean;
@@ -58,11 +61,12 @@ export function addToPlaylist(playlist: Playlist, items: MediaView[], { asNew, i
     if (library.size <= LIVE_LIBRARY) break;
     library.delete(id);
   }
+  const news = pick(true);
   return {
     ...playlist,
     library,
-    fresh: [...playlist.fresh, ...pick(true)],
-    round: [...playlist.round, ...pick(false)],
+    fresh: [...playlist.fresh, ...news.slice(-MAX_NEWS)],
+    round: [...news.slice(0, -MAX_NEWS), ...playlist.round, ...pick(false)],
   };
 }
 

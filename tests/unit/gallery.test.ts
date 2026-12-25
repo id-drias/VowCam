@@ -164,14 +164,26 @@ describe('the slideshow', () => {
     expect(reloaded.round).toEqual(expect.arrayContaining(album(40, 50).map((item) => item.id)));
   });
 
+  it('shows a photo taken just now soon, even after hundreds were approved at once', () => {
+    const album = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => photo(`n${from + i}`));
+    const start = addToPlaylist(EMPTY_PLAYLIST, album(0, 5), { asNew: false, isWhole: true });
+    const caughtUp = addToPlaylist(start, album(5, 300), { asNew: true });
+    const { slides } = run(addToPlaylist(caughtUp, [photo('now')], { asNew: true }), 335);
+    const shown = slides.flatMap((slide) => slide.items.map((item) => item.id));
+    expect(shown.indexOf('now')).toBeLessThan(45);
+    expect(slides.slice(0, 80).some((slide) => slide.items.length === 0)).toBe(true);
+    // The others still have their turn before anything repeats.
+    expect(album(5, 300).filter(({ id }) => !shown.includes(id))).toEqual([]);
+  });
+
   it('gives a clip time to play, but not one this browser cannot show', () => {
     const slide = (item: MediaView): Slide => ({ id: item.id, items: [item], isNew: false });
     const clip = photo('clip', 0, { kind: 'VIDEO', thumbnailUrl: '/clip-small' });
-    expect(slideTime(slide(photo('p')), new Set())).toBe(SLIDE_MS);
-    expect(slideTime(slide(clip), new Set())).toBe(60_000);
-    expect(slideTime(slide(clip), new Set([clip.url]))).toBe(SLIDE_MS);
+    expect(slideTime(slide(photo('p')), false)).toBe(SLIDE_MS);
+    expect(slideTime(slide(clip), false)).toBe(60_000);
+    expect(slideTime(slide(clip), true)).toBe(SLIDE_MS);
     // With no still picture either, there is nothing to look at.
-    expect(slideTime(slide({ ...clip, thumbnailUrl: null }), new Set([clip.url]))).toBeLessThan(SLIDE_MS / 2);
+    expect(slideTime(slide({ ...clip, thumbnailUrl: null }), true)).toBeLessThan(SLIDE_MS / 2);
   });
 
   it('empties the show when a reload finds nothing to see', () => {

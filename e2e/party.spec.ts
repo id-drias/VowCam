@@ -114,7 +114,7 @@ test('an approved photo reaches the projector, and a hidden one leaves it', asyn
   await context.close();
 });
 
-const SPOILED: [name: string, spoil: (screen: Page) => Promise<void>][] = [
+const SPOILED: [name: string, spoil: (screen: Page) => Promise<unknown>][] = [
   ['will not load', (screen) => screen.route(/\/photo\.(mp4|webm)/, (route) => route.abort())],
   ['will not start', (screen) => screen.addInitScript(() => void (HTMLMediaElement.prototype.play = () => Promise.reject(new Error('no'))))],
 ];

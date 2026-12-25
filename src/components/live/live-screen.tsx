@@ -111,12 +111,12 @@ function Slideshow({ show, title, link, paused, t }: ShowProps & { title: string
   const [isDue, setIsDue] = useState<string | null>(null);
   const currentId = current?.id;
   const nextIsReady = upcoming !== null && (upcoming.items.length === 0 || ready.has(upcoming.id));
-  /** By address, so a clip gets another chance when its link is renewed. */
+  /** By slide, so a clip that failed when the connection dropped gets another chance next time round. */
   const [unplayable, setUnplayable] = useState<ReadonlySet<string>>(new Set());
-  const showFor = current ? slideTime(current, unplayable) : 0;
+  const showFor = current ? slideTime(current, unplayable.has(current.id)) : 0;
 
   const markReady = useCallback((id: string) => setReady((before) => new Set([...[...before].slice(-8), id])), []);
-  const markUnplayable = useCallback((url: string) => setUnplayable((before) => new Set(before).add(url)), []);
+  const markUnplayable = useCallback((id: string) => setUnplayable((before) => new Set([...[...before].slice(-8), id])), []);
   const finishVideo = useCallback(() => setIsDue(currentId ?? null), [currentId]);
 
   useEffect(() => {
@@ -145,7 +145,7 @@ function Slideshow({ show, title, link, paused, t }: ShowProps & { title: string
             slide={slide}
             role={role}
             paused={paused}
-            unplayable={unplayable}
+            isUnplayable={unplayable.has(slide.id)}
             onReady={markReady}
             onVideoEnd={finishVideo}
             onUnplayable={markUnplayable}
