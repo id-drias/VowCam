@@ -117,8 +117,9 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
           shotsUsed: initial.guest.shotsUsed,
         });
       }
-      // The cookie went missing but the phone remembers its token: trade it in for a new cookie.
-      if (stored?.token && !initial.guest) await join(slug, { token: stored.token, key: accessKey }).catch(() => {});
+      // The cookie went missing but the phone remembers its token: trade it in for a new cookie. Without the event's code,
+      // so that a token the server has forgotten does not take a second place: the first upload joins again.
+      if (stored?.token && !initial.guest) await join(slug, { token: stored.token }).catch(() => {});
       await refresh();
       await developLeftovers(eventId);
       void syncQueue({ force: true });
