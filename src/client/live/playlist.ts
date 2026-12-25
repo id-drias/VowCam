@@ -26,6 +26,18 @@ export const INVITE_EVERY = 12;
 export const ratioOf = (item: MediaView) => (item.width && item.height ? item.width / item.height : 0.75);
 const isTallPhoto = (item: MediaView) => item.kind === 'PHOTO' && ratioOf(item) < 0.9;
 
+export const SLIDE_MS = 6_000;
+const LONGEST_CLIP_MS = 60_000;
+/** Long enough to say that a show of nothing but unplayable clips does not race. */
+const NOTHING_TO_SEE_MS = 1_000;
+
+/** Six seconds each, except clips, which play to the end. `unplayable` holds the addresses of clips this browser cannot show. */
+export function slideTime({ items: [item] }: Slide, unplayable: ReadonlySet<string>): number {
+  if (item?.kind !== 'VIDEO') return SLIDE_MS;
+  if (!unplayable.has(item.url)) return LONGEST_CLIP_MS;
+  return item.thumbnailUrl ? SLIDE_MS : NOTHING_TO_SEE_MS;
+}
+
 interface AddOptions {
   asNew: boolean;
   /** These items are the whole show, with renewed links. Pictures missing from them have links that run out, so they go. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { columnCount, layoutMasonry } from '@/client/gallery/masonry';
 import { appendPage, compareNewest, insertByTime } from '@/client/gallery/merge';
-import { addToPlaylist, EMPTY_PLAYLIST, INVITE_EVERY, nextSlide, putBack, removeFromPlaylist, type Playlist, type Slide } from '@/client/live/playlist';
+import { addToPlaylist, EMPTY_PLAYLIST, INVITE_EVERY, nextSlide, putBack, removeFromPlaylist, SLIDE_MS, slideTime, type Playlist, type Slide } from '@/client/live/playlist';
 import { formatBytes } from '@/lib/bytes';
 import { isLocalAddress } from '@/lib/guest-url';
 import { LIVE_LIBRARY, type MediaView } from '@/lib/media-view';
@@ -162,6 +162,16 @@ describe('the slideshow', () => {
     const reloaded = addToPlaylist(start, [...album(40, 60), ...album(70, 102)], { asNew: true, isWhole: true });
     expect(reloaded.fresh).toEqual(['n100', 'n101']);
     expect(reloaded.round).toEqual(expect.arrayContaining(album(40, 50).map((item) => item.id)));
+  });
+
+  it('gives a clip time to play, but not one this browser cannot show', () => {
+    const slide = (item: MediaView): Slide => ({ id: item.id, items: [item], isNew: false });
+    const clip = photo('clip', 0, { kind: 'VIDEO', thumbnailUrl: '/clip-small' });
+    expect(slideTime(slide(photo('p')), new Set())).toBe(SLIDE_MS);
+    expect(slideTime(slide(clip), new Set())).toBe(60_000);
+    expect(slideTime(slide(clip), new Set([clip.url]))).toBe(SLIDE_MS);
+    // With no still picture either, there is nothing to look at.
+    expect(slideTime(slide({ ...clip, thumbnailUrl: null }), new Set([clip.url]))).toBeLessThan(SLIDE_MS / 2);
   });
 
   it('empties the show when a reload finds nothing to see', () => {

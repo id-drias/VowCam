@@ -114,6 +114,48 @@ test('an approved photo reaches the projector, and a hidden one leaves it', asyn
   await context.close();
 });
 
+const SPOILED: [name: string, spoil: (screen: Page) => Promise<void>][] = [
+  ['will not load', (screen) => screen.route(/\/photo\.(mp4|webm)/, (route) => route.abort())],
+  ['will not start', (screen) => screen.addInitScript(() => void (HTMLMediaElement.prototype.play = () => Promise.reject(new Error('no'))))],
+];
+for (const [name, spoil] of SPOILED) {
+  test(`a clip that ${name} on the projector does not hold up the show`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const event = await createEvent(host, { mode: 'Open album', pass: '$39' });
+    const { context, page } = await newPhone(browser);
+    await openCamera(page, event, 'Uncle Karim');
+    const picture = (background: string) => sharp({ create: { width: 800, height: 600, channels: 3, background } }).jpeg().toBuffer();
+    await page.locator('input[type=file][multiple]').setInputFiles([
+      { name: 'a.jpg', mimeType: 'image/jpeg', buffer: await picture('#0f5bd7') },
+      { name: 'b.jpg', mimeType: 'image/jpeg', buffer: await picture('#f0a428') },
+    ]);
+    await page.getByRole('button', { name: 'Video', exact: true }).click();
+    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'Stop recording' }).click();
+    await arrived(page, event, 3);
+
+    const screen = await newHostPage(browser);
+    await spoil(screen);
+    await screen.goto(event.guestPath.replace('?', '/live?'));
+    // Five changes take in all three pictures. A clip that holds the screen for a minute never gets there.
+    const seen: string[] = [];
+    const watchShow = async () => {
+      const now = await screen
+        .locator('div[aria-hidden="false"] figure')
+        .first()
+        .evaluate((figure) => figure.querySelector('video, img')?.getAttribute('src')?.split('?')[0] ?? '', null, { timeout: 5000 })
+        .catch(() => '');
+      if (now && now !== seen.at(-1)) seen.push(now);
+      return seen.length;
+    };
+    await expect.poll(watchShow, { timeout: 50_000, intervals: [500] }).toBeGreaterThan(5);
+    expect(seen.some((src) => src.includes('thumb.jpg'))).toBe(true);
+    await screen.close();
+    await context.close();
+  });
+}
+
 test('a Pro album takes uploads, clips and voice notes, and gives them all back in one ZIP', async ({ browser }) => {
   const event = await createEvent(host, { mode: 'Open album', pass: '$69', title: unique('Léa & Samir') });
   const folder = event.title.replace(' & ', ' ');

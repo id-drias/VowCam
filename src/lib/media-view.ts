@@ -30,7 +30,7 @@ export interface FirstGalleryPage extends GalleryPage {
 
 /**
  * How many pictures the live screen keeps. A full reload has to bring as many, because links run out:
- * whatever it leaves out can no longer be shown.
+ * whatever it leaves out can no longer be shown. The same goes for catching up after the connection was gone.
  */
 export const LIVE_LIBRARY = 400;
 

@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { Maximize, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import type { Slide } from '@/client/live/playlist';
+import { slideTime, type Slide } from '@/client/live/playlist';
 import { useLiveShow } from '@/client/live/use-live-show';
 import { useBrowserFact } from '@/client/use-browser-fact';
 import { useNow } from '@/client/use-now';
@@ -28,7 +28,6 @@ export interface LiveScreenProps {
   formatTag: string;
 }
 
-const SLIDE_MS = 6_000;
 /** How long to wait for a slow picture before moving on anyway. */
 const PATIENCE_MS = 4_000;
 
@@ -112,17 +111,19 @@ function Slideshow({ show, title, link, paused, t }: ShowProps & { title: string
   const [isDue, setIsDue] = useState<string | null>(null);
   const currentId = current?.id;
   const nextIsReady = upcoming !== null && (upcoming.items.length === 0 || ready.has(upcoming.id));
-  const playsVideo = current?.items[0]?.kind === 'VIDEO';
+  /** By address, so a clip gets another chance when its link is renewed. */
+  const [unplayable, setUnplayable] = useState<ReadonlySet<string>>(new Set());
+  const showFor = current ? slideTime(current, unplayable) : 0;
 
   const markReady = useCallback((id: string) => setReady((before) => new Set([...[...before].slice(-8), id])), []);
+  const markUnplayable = useCallback((url: string) => setUnplayable((before) => new Set(before).add(url)), []);
   const finishVideo = useCallback(() => setIsDue(currentId ?? null), [currentId]);
 
-  // Six seconds each, except videos, which play to the end.
   useEffect(() => {
     if (paused || !currentId) return;
-    const timer = setTimeout(() => setIsDue(currentId), playsVideo ? 60_000 : SLIDE_MS);
+    const timer = setTimeout(() => setIsDue(currentId), showFor);
     return () => clearTimeout(timer);
-  }, [currentId, paused, playsVideo]);
+  }, [currentId, paused, showFor]);
 
   useEffect(() => {
     if (paused || isDue !== currentId || !currentId) return;
@@ -139,7 +140,16 @@ function Slideshow({ show, title, link, paused, t }: ShowProps & { title: string
     <>
       {layers.map(({ slide, role }) =>
         slide.items.length > 0 ? (
-          <SlideView key={slide.id} slide={slide} role={role} paused={paused} onReady={markReady} onVideoEnd={finishVideo} />
+          <SlideView
+            key={slide.id}
+            slide={slide}
+            role={role}
+            paused={paused}
+            unplayable={unplayable}
+            onReady={markReady}
+            onVideoEnd={finishVideo}
+            onUnplayable={markUnplayable}
+          />
         ) : (
           <div
             key={slide.id}

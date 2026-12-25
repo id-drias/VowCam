@@ -12,10 +12,16 @@ interface SlideViewProps {
   /** Every picture on the slide has loaded, or will not. */
   onReady: (slideId: string) => void;
   onVideoEnd: () => void;
+  /** Addresses of clips this browser cannot play. Their still picture takes their place. */
+  unplayable: ReadonlySet<string>;
+  onUnplayable: (url: string) => void;
 }
 
+/** A clip that makes no headway for this long is not going to. */
+const STUCK_MS = 8_000;
+
 /** One slide: a picture as large as the screen allows, or two portraits side by side (one above the other on an upright screen). */
-export function SlideView({ slide, role, paused, onReady, onVideoEnd }: SlideViewProps) {
+export function SlideView({ slide, role, paused, unplayable, onReady, onVideoEnd, onUnplayable }: SlideViewProps) {
   const { items } = slide;
   const [settled, setSettled] = useState(0);
   const allSettled = settled >= items.length;
@@ -49,6 +55,8 @@ export function SlideView({ slide, role, paused, onReady, onVideoEnd }: SlideVie
               order={index}
               onSettled={() => setSettled((count) => count + 1)}
               onVideoEnd={onVideoEnd}
+              playable={!unplayable.has(item.url)}
+              onUnplayable={onUnplayable}
             />
             {item.by && (
               <figcaption className="absolute start-[1.6vh] bottom-[1.6vh] rounded-print bg-ink/85 px-[1.4vh] py-[0.7vh] text-[2.4vh] leading-tight font-semibold">
@@ -70,47 +78,68 @@ interface PictureProps {
   order: number;
   onSettled: () => void;
   onVideoEnd: () => void;
+  playable: boolean;
+  onUnplayable: (url: string) => void;
 }
 
-function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd }: PictureProps) {
+function Picture({ item, showing, paused, develops, order, onSettled, onVideoEnd, playable, onUnplayable }: PictureProps) {
   const video = useRef<HTMLVideoElement>(null);
-  const [broken, setBroken] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const playsClip = item.kind === 'VIDEO' && playable;
+  const { url } = item;
 
   useEffect(() => {
     const element = video.current;
     if (!element) return;
-    if (showing && !paused) void element.play().catch(() => {});
-    else element.pause();
-  }, [paused, showing]);
+    if (!showing || paused) {
+      element.pause();
+      return;
+    }
+    void element.play().catch(() => {});
+    // Some clips neither fail nor play: no headway counts as cannot be played.
+    let timer: ReturnType<typeof setTimeout>;
+    const expectHeadway = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => !element.ended && onUnplayable(url), STUCK_MS);
+    };
+    expectHeadway();
+    element.addEventListener('timeupdate', expectHeadway);
+    return () => {
+      clearTimeout(timer);
+      element.removeEventListener('timeupdate', expectHeadway);
+    };
+  }, [onUnplayable, paused, showing, url]);
 
-  if (item.kind === 'VIDEO' && !broken) {
+  if (playsClip) {
     return (
       // Silent: the DJ is louder anyway, and browsers only start muted videos by themselves.
       <video
         ref={video}
-        src={item.url}
+        src={url}
         poster={item.thumbnailUrl ?? undefined}
         muted
         playsInline
         preload="auto"
-        onLoadedData={onSettled}
-        onEnded={onVideoEnd}
-        onError={() => {
-          setBroken(true);
-          onVideoEnd();
+        onLoadedData={(event) => {
+          // Sound without a picture: the browser lacks the format of the picture.
+          if (event.currentTarget.videoWidth === 0) onUnplayable(url);
+          else onSettled();
         }}
+        onEnded={onVideoEnd}
+        onError={() => onUnplayable(url)}
         className="h-full w-full object-cover"
       />
     );
   }
+  const useSmall = item.kind === 'VIDEO' || imageFailed;
   return (
     <div className={clsx('h-full w-full', develops && 'develop')} style={{ '--order': order * 4 } as CSSProperties}>
       <img
-        src={broken ? (item.thumbnailUrl ?? item.url) : item.url}
+        src={useSmall ? (item.thumbnailUrl ?? url) : url}
         alt=""
         onLoad={onSettled}
         // Some browsers cannot show HEIC. The small version is always a JPEG.
-        onError={() => (broken ? onSettled() : setBroken(true))}
+        onError={() => (useSmall ? onSettled() : setImageFailed(true))}
         className="h-full w-full object-cover"
       />
     </div>

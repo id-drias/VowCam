@@ -248,6 +248,20 @@ describe('the live screen in a big album', () => {
     const { items } = (await ask(live, event)).body as LiveResponse;
     expect(items.map((item) => item.id)).toEqual(copies.slice(-LIVE_LIBRARY).map((copy) => copy.id));
   });
+
+  it('catches up on everything that came in while the laptop had no connection', async () => {
+    const { event, ids } = await eventWithPhotos(1);
+    const { serverTime } = (await ask(live, event)).body as LiveResponse;
+    const db = await getDb();
+    const [first] = await db.select().from(mediaItems).where(eq(mediaItems.id, ids[0]!));
+    // The hosts can approve a whole batch in one go, so many share a moment.
+    const missed = Array.from({ length: 120 }, (_, i) => ({
+      ...first!, id: randomUUID(), clientId: randomUUID(), readyAt: new Date(Date.parse(serverTime) + 1000 + Math.floor(i / 60) * 1000),
+    }));
+    await db.insert(mediaItems).values(missed);
+    const { items } = (await ask(live, event, `since=${encodeURIComponent(serverTime)}`)).body as LiveResponse;
+    expect(items.map((item) => item.id).sort()).toEqual(missed.map((item) => item.id).sort());
+  });
 });
 
 describe('an album in several ZIPs', () => {
