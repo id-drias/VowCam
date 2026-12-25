@@ -20,7 +20,7 @@ export interface QueuedItem {
   reserved: boolean;
   /** "raw" is a shot that is safe on the phone but not developed yet. */
   state: 'raw' | 'waiting' | 'rejected';
-  /** Error code from the server when it will never accept this item. */
+  /** Error code from the server when it refused this item, for good or until the event has room. */
   reason: string | null;
   /** How to finish a raw shot, kept with it so a closed tab can pick up where it left off. */
   film: (DevelopOptions & { keepClean: boolean }) | null;

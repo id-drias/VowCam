@@ -95,8 +95,8 @@ const en = {
   statusSending: 'Sending',
   reasons: {
     shot_limit: 'You had no shots left',
-    roll_full: 'The event’s trial roll is full',
-    event_full: 'The event has no places left',
+    roll_full: 'The event’s trial roll is full. This sends itself if the hosts make room',
+    event_full: 'The event has no places left. This sends itself if the hosts make room',
     paused: 'Taken after the camera closed',
     blocked: 'The hosts turned off uploads from this phone',
     not_allowed: 'The hosts don’t accept this kind of file',
@@ -248,8 +248,8 @@ const fr: GuestStrings = {
   statusSending: 'Envoi en cours',
   reasons: {
     shot_limit: 'Vous n’aviez plus de photos',
-    roll_full: 'La pellicule d’essai de l’événement est pleine',
-    event_full: 'L’événement n’a plus de place',
+    roll_full: 'La pellicule d’essai de l’événement est pleine. L’envoi se fera tout seul si les hôtes font de la place',
+    event_full: 'L’événement n’a plus de place. L’envoi se fera tout seul si les hôtes font de la place',
     paused: 'Prise après la fermeture',
     blocked: 'Les hôtes ont désactivé l’envoi depuis ce téléphone',
     not_allowed: 'Les hôtes n’acceptent pas ce type de fichier',
@@ -395,8 +395,8 @@ const es: GuestStrings = {
   statusSending: 'Enviando',
   reasons: {
     shot_limit: 'No te quedaban fotos',
-    roll_full: 'El carrete de prueba del evento está lleno',
-    event_full: 'El evento no tiene más plazas',
+    roll_full: 'El carrete de prueba del evento está lleno. Se enviará solo si los anfitriones hacen sitio',
+    event_full: 'El evento no tiene más plazas. Se enviará solo si los anfitriones hacen sitio',
     paused: 'Hecha después de cerrar la cámara',
     blocked: 'Los anfitriones desactivaron los envíos desde este teléfono',
     not_allowed: 'Los anfitriones no aceptan este tipo de archivo',
@@ -548,8 +548,8 @@ const ar: GuestStrings = {
   statusSending: 'جارٍ الإرسال',
   reasons: {
     shot_limit: 'لم تبق لديك لقطات',
-    roll_full: 'امتلأ الفيلم التجريبي لهذا الحفل',
-    event_full: 'لا توجد أماكن متبقية في الحفل',
+    roll_full: 'امتلأ الفيلم التجريبي لهذا الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
+    event_full: 'لا توجد أماكن متبقية في الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
     paused: 'التُقطت بعد إغلاق الكاميرا',
     blocked: 'أوقف أصحاب الحفل الإرسال من هذا الهاتف',
     not_allowed: 'لا يقبل أصحاب الحفل هذا النوع من الملفات',

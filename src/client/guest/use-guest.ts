@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addToQueue, finishRaw, getSession, listQueue, saveSession, type QueuedItem, type StoredSession } from '@/client/queue/db';
 import { announce, onQueueMessage } from '@/client/queue/channel';
 import { developLeftovers } from '@/client/queue/leftovers';
-import { syncQueue } from '@/client/queue/sync';
+import { isOnHold, syncQueue } from '@/client/queue/sync';
 import { shotsLeft, usesShot } from '@/lib/event-rules';
 import type { GuestEventView, GuestStateView } from '@/lib/guest-view';
 import type { MediaKind, MediaSource } from '@/lib/media-rules';
@@ -34,7 +34,8 @@ export interface Guest {
   /** Server time minus phone time, for countdowns. */
   clockOffset: number;
   waiting: QueuedItem[];
-  rejected: QueuedItem[];
+  /** Refused, for good or until the hosts make room. */
+  refused: QueuedItem[];
   sending: ReadonlySet<string>;
   /** Grows with every delivered file, so the gallery knows to look again. */
   sentCount: number;
@@ -228,16 +229,17 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
   );
 
   return useMemo(() => {
-    const waiting = items.filter((item) => item.state !== 'rejected');
-    const uncounted = waiting.filter((item) => !item.reserved && usesShot(item.kind)).length;
+    // Photos on hold still use up shots: they go out as soon as there is room.
+    const pending = items.filter((item) => item.state !== 'rejected');
+    const uncounted = pending.filter((item) => !item.reserved && usesShot(item.kind)).length;
     const used = (session?.shotsUsed ?? 0) + uncounted;
     return {
       event,
       session,
       accessKey,
       clockOffset,
-      waiting,
-      rejected: items.filter((item) => item.state === 'rejected'),
+      waiting: pending.filter((item) => !isOnHold(item)),
+      refused: items.filter((item) => item.state === 'rejected' || isOnHold(item)),
       sending,
       sentCount,
       used,

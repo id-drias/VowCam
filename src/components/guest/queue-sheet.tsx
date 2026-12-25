@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getFiles, removeFromQueue, type QueuedItem } from '@/client/queue/db';
 import { announce } from '@/client/queue/channel';
-import { syncQueue } from '@/client/queue/sync';
+import { isOnHold, syncQueue } from '@/client/queue/sync';
 import { saveFile } from '@/client/gallery/save';
 import { Button } from '@/components/ui/button';
 import { extensionFor } from '@/lib/media-rules';
@@ -13,7 +13,7 @@ import { useGuestContext } from './context';
 export function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { guest, t } = useGuestContext();
   const dialog = useRef<HTMLDialogElement>(null);
-  const items = [...guest.rejected, ...guest.waiting];
+  const items = [...guest.refused, ...guest.waiting];
 
   useEffect(() => {
     const element = dialog.current;
@@ -39,7 +39,7 @@ export function QueueSheet({ open, onClose }: { open: boolean; onClose: () => vo
           </ul>
         )}
         <div className="mt-6 flex gap-3">
-          {guest.waiting.length > 0 && <Button onClick={() => void syncQueue({ force: true })}>{t.tryNow}</Button>}
+          {(guest.waiting.length > 0 || guest.refused.some(isOnHold)) && <Button onClick={() => void syncQueue({ force: true })}>{t.tryNow}</Button>}
           <Button variant="outline" onClick={onClose}>
             {t.close}
           </Button>
@@ -52,9 +52,9 @@ export function QueueSheet({ open, onClose }: { open: boolean; onClose: () => vo
 function QueueRow({ item, sending }: { item: QueuedItem; sending: boolean }) {
   const { guest, t } = useGuestContext();
   const label = { PHOTO: t.kindPhoto, VIDEO: t.kindVideo, AUDIO: t.kindAudio }[item.kind];
-  const rejected = item.state === 'rejected';
+  const refused = item.state === 'rejected' || isOnHold(item);
   // Hidden pictures stay hidden here too, or the surprise would leak out of the waiting list.
-  const secret = guest.event.mode === 'disposable' && !rejected;
+  const secret = guest.event.mode === 'disposable' && !refused;
 
   async function discard() {
     await removeFromQueue(item.clientId);
@@ -70,10 +70,10 @@ function QueueRow({ item, sending }: { item: QueuedItem; sending: boolean }) {
       )}
       <div className="min-w-0 grow">
         <p className="font-bold">{label}</p>
-        <p className={rejected ? 'text-red' : 'text-ink-soft'}>
-          {rejected ? (t.reasons[item.reason ?? 'other'] ?? t.reasons.other) : sending ? t.statusSending : t.statusWaiting}
+        <p className={refused && !sending ? 'text-red' : 'text-ink-soft'}>
+          {sending ? t.statusSending : refused ? (t.reasons[item.reason ?? 'other'] ?? t.reasons.other) : t.statusWaiting}
         </p>
-        {rejected && (
+        {refused && (
           <div className="mt-1 flex gap-5">
             <Button variant="quiet" onClick={() => void saveToPhone(item)}>
               {t.savePhone}

@@ -3,7 +3,15 @@ import { announce } from './channel';
 import { getFiles, getSession, listQueue, markReserved, patchItem, removeFromQueue, saveSession, type QueuedItem, type StoredSession } from './db';
 
 /** Answers that will not change by asking again. Everything else is retried. */
-const FINAL = new Set(['shot_limit', 'roll_full', 'event_full', 'paused', 'blocked', 'not_allowed', 'bad_file', 'not_found', 'code_required']);
+const FINAL = new Set(['shot_limit', 'paused', 'blocked', 'not_allowed', 'bad_file', 'not_found', 'code_required']);
+
+/** The event has no room, but the hosts can make some with a bigger pass. These wait for that, however long it takes. */
+const NO_ROOM = new Set<string | null>(['roll_full', 'event_full']);
+const LOOK_FOR_ROOM_MS = 5 * 60_000;
+
+/** Refused for now. Once the server has booked the shot there is room for it, whatever was said before. */
+export const isOnHold = (item: Pick<QueuedItem, 'state' | 'reason' | 'reserved'>): boolean =>
+  item.state === 'waiting' && !item.reserved && NO_ROOM.has(item.reason);
 
 const PARALLEL = 2;
 const MAX_STRANGE_FAILURES = 10;
@@ -129,6 +137,11 @@ async function joinNow(session: StoredSession): Promise<Credentials> {
 async function postpone(item: QueuedItem, error: unknown): Promise<void> {
   const attempts = item.attempts + 1;
   if (error instanceof RefusedError) {
+    if (NO_ROOM.has(error.code)) {
+      // Not counted as a failed attempt, or a long party would use them all up.
+      await patchItem(item.clientId, { reason: error.code, nextAttemptAt: Date.now() + LOOK_FOR_ROOM_MS });
+      return;
+    }
     if (FINAL.has(error.code) || attempts >= MAX_STRANGE_FAILURES) {
       await patchItem(item.clientId, { state: 'rejected', reason: error.code, attempts });
       return;

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addToQueue, finishRaw, getFiles, getSession, listQueue, patchItem, queueDb, saveSession, type QueuedItem } from '@/client/queue/db';
-import { retryDelay, syncQueue } from '@/client/queue/sync';
+import { isOnHold, retryDelay, syncQueue } from '@/client/queue/sync';
 
 const EVENT = 'event-1';
 
@@ -160,6 +160,43 @@ describe('the upload queue', () => {
     server.requests.length = 0;
     await syncQueue({ force: true });
     expect(server.requests).toEqual([]);
+  });
+
+  it('holds photos while the trial roll is full and sends them once the host has upgraded', async () => {
+    const ids = [await shoot({ createdAt: Date.now() - 1000 }), await shoot({ createdAt: Date.now() - 1000 })];
+    server.refuse = (path) => (path.endsWith('/uploads') ? { status: 403, error: 'roll_full' } : null);
+    // A party's worth of tries must not wear the photos out.
+    for (let i = 0; i < 12; i++) await syncQueue({ force: true });
+    const held = await listQueue();
+    expect(held.map((item) => item.clientId).sort()).toEqual([...ids].sort());
+    for (const item of held) {
+      expect(item).toMatchObject({ state: 'waiting', reason: 'roll_full' });
+      expect(isOnHold(item)).toBe(true);
+      expect(item.nextAttemptAt - Date.now()).toBeGreaterThan(4 * 60_000);
+    }
+
+    // Without a reason to look again, the server is left alone.
+    server.requests.length = 0;
+    await syncQueue();
+    expect(server.requests).toEqual([]);
+
+    server.refuse = null;
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect([...server.bookings.keys()].sort()).toEqual([...ids].sort());
+  });
+
+  it('holds photos of a guest there was no place for, and joins once there is', async () => {
+    await saveSession({ eventId: EVENT, slug: 'sarah-and-leo', token: null, key: 'K7M2PQ', displayName: 'Nora', shotsUsed: 0 });
+    await shoot();
+    server.refuse = (path) => (path.endsWith('/join') ? { status: 403, error: 'event_full' } : null);
+    await syncQueue();
+    expect(await listQueue()).toMatchObject([{ state: 'waiting', reason: 'event_full' }]);
+
+    server.refuse = null;
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect((await getSession(EVENT))?.token).toBe('fresh-token');
   });
 
   it('waits as long as the server asks when it is busy', async () => {

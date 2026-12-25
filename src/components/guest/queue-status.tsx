@@ -10,7 +10,7 @@ export function QueueStatus() {
   const [open, setOpen] = useState(false);
   const [justFinished, setJustFinished] = useState(0);
   const waiting = guest.waiting.length;
-  const rejected = guest.rejected.length;
+  const refused = guest.refused.length;
   const sending = guest.sending.size > 0;
 
   useEffect(() => {
@@ -24,7 +24,7 @@ export function QueueStatus() {
   }, [guest.sentCount]);
 
   const label =
-    rejected > 0 ? t.notSent(rejected) : waiting > 0 ? (sending ? t.sending(waiting) : t.waiting(waiting)) : justFinished > 0 ? t.allSent : null;
+    refused > 0 ? t.notSent(refused) : waiting > 0 ? (sending ? t.sending(waiting) : t.waiting(waiting)) : justFinished > 0 ? t.allSent : null;
 
   return (
     <>
@@ -33,9 +33,9 @@ export function QueueStatus() {
           <button type="button" onClick={() => setOpen(true)} className="flex min-h-9 items-center gap-2 rounded-card px-2 text-sm font-semibold">
             <span
               aria-hidden="true"
-              className={`h-3 w-3 flex-none rounded-full border-2 border-ink ${rejected > 0 ? 'bg-red' : waiting > 0 ? 'bg-amber' : 'bg-blue'}`}
+              className={`h-3 w-3 flex-none rounded-full border-2 border-ink ${refused > 0 ? 'bg-red' : waiting > 0 ? 'bg-amber' : 'bg-blue'}`}
             />
-            <span className={waiting > 0 || rejected > 0 ? 'underline underline-offset-2' : undefined}>{label}</span>
+            <span className={waiting > 0 || refused > 0 ? 'underline underline-offset-2' : undefined}>{label}</span>
           </button>
         )}
       </div>

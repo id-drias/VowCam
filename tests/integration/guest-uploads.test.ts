@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { getDb } from '@/server/db';
-import { guestSessions, mediaItems } from '@/server/db/schema';
+import { events, guestSessions, mediaItems } from '@/server/db/schema';
 import { setEventActive } from '@/server/events/mutations';
 import { getStorage } from '@/server/storage';
 import { readEvent, seedEvent, withTestApp } from '../helpers/app';
@@ -94,6 +94,19 @@ describe('taking photos', () => {
     const db = await getDb();
     const guests = await db.select().from(guestSessions).where(eq(guestSessions.eventId, event.id));
     expect(guests.reduce((sum, guest) => sum + guest.shotsUsed, 0)).toBe(25);
+  });
+
+  it('takes a photo it refused for a full trial roll once the event has a pass', async () => {
+    const event = await seedEvent({ tier: 'free', mediaCount: 25 });
+    const { body } = await joinAs(event);
+    const guest = phone(event, body.token);
+    const clientId = randomUUID();
+    expect((await guest.shoot({ clientId })).body.error).toBe('roll_full');
+
+    await (await getDb()).update(events).set({ tier: 'standard' }).where(eq(events.id, event.id));
+    const { status, mediaId } = await guest.shoot({ clientId });
+    expect(status).toBe(200);
+    expect(await readItem(mediaId!)).toMatchObject({ clientId, status: 'ready' });
   });
 
   it('waits for approval when the host asked for it', async () => {
