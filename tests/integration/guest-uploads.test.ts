@@ -34,6 +34,12 @@ describe('joining', () => {
     expect((await readEvent(event.id)).guestCount).toBe(1);
   });
 
+  it('gives no place to a phone that only shows a token nobody knows', async () => {
+    const event = await seedEvent();
+    expect((await joinAs(event, { token: 'made.up.token' })).body.error).toBe('code_required');
+    expect((await readEvent(event.id)).guestCount).toBe(0);
+  });
+
   it('never lets a rush at the door overshoot the guest limit', async () => {
     const event = await seedEvent({ tier: 'free' });
     const results = await Promise.all(Array.from({ length: 14 }, () => joinAs(event)));
@@ -174,5 +180,39 @@ describe('after the camera closes', () => {
 
     await setEventActive(event.id, true);
     expect((await guest.reserve()).status).toBe(200);
+  });
+
+  it('lets in a phone that was offline all evening, but only for photos shot before closing', async () => {
+    const event = await seedEvent();
+    const before = new Date(Date.now() - 60_000).toISOString();
+    await setEventActive(event.id, false);
+    const after = new Date(Date.now() + 1000).toISOString();
+
+    expect((await joinAs(event, { key: event.joinCode, capturedAt: after })).body.error).toBe('paused');
+    expect((await joinAs(event, { key: 'WRONG1', capturedAt: before })).body.error).toBe('code_required');
+    const { response, body } = await joinAs(event, { key: event.joinCode, capturedAt: before });
+    expect(response.status).toBe(200);
+    const guest = phone(event, body.token);
+    expect((await guest.shoot({ capturedAt: before })).status).toBe(200);
+    expect((await guest.reserve({ capturedAt: after })).body.error).toBe('paused');
+  });
+
+  it('is not put off by an old picture waiting beside the evening’s photos', async () => {
+    const event = await seedEvent();
+    await setEventActive(event.id, false);
+    const childhood = '1998-07-04T12:00:00.000Z';
+    expect((await joinAs(event, { key: event.joinCode, capturedAt: childhood })).response.status).toBe(200);
+  });
+
+  it('stops letting phones in two weeks after closing', async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const event = await seedEvent({ isActive: false, closedAt: daysAgo(15) });
+    expect((await joinAs(event, { key: event.joinCode, capturedAt: daysAgo(16).toISOString() })).body.error).toBe('paused');
+  });
+
+  it('keeps to the guest limit for late phones too', async () => {
+    const event = await seedEvent({ tier: 'free', guestCount: 10, isActive: false, closedAt: new Date() });
+    const before = new Date(Date.now() - 60_000).toISOString();
+    expect((await joinAs(event, { key: event.joinCode, capturedAt: before })).body.error).toBe('event_full');
   });
 });

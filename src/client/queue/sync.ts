@@ -1,6 +1,6 @@
 import { complete, join, putFile, RefusedError, reserve, UnreachableError, type Credentials } from '@/client/guest/api';
 import { announce } from './channel';
-import { getFiles, getSession, listQueue, markReserved, patchItem, removeFromQueue, saveSession, type QueuedItem, type StoredSession } from './db';
+import { getFiles, getSession, listQueue, markReserved, patchItem, removeFromQueue, saveSession, type QueuedFiles, type QueuedItem, type StoredSession } from './db';
 
 /** Answers that will not change by asking again. Everything else is retried. */
 const FINAL = new Set(['shot_limit', 'paused', 'blocked', 'not_allowed', 'bad_file', 'not_found', 'code_required']);
@@ -85,7 +85,16 @@ async function send(item: QueuedItem): Promise<void> {
   const files = await getFiles(item.clientId);
   if (!files) return; // Already sent and cleaned up by another tab.
   const credentials = await credentialsFor(item);
+  try {
+    await deliver(item, files, credentials);
+  } catch (error) {
+    // Drop the token and join again on the next try.
+    if (error instanceof RefusedError && error.code === 'session_required') await forgetToken(item.eventId, credentials.token);
+    throw error;
+  }
+}
 
+async function deliver(item: QueuedItem, files: QueuedFiles, credentials: Credentials): Promise<void> {
   const booking = await reserve(
     item.slug,
     {
@@ -115,6 +124,12 @@ async function send(item: QueuedItem): Promise<void> {
   await complete(item.slug, booking.mediaId, credentials);
 }
 
+/** The server no longer knows this phone. A token that arrived in the meantime is left alone. */
+async function forgetToken(eventId: string, token: string | null | undefined): Promise<void> {
+  const session = await getSession(eventId);
+  if (session?.token && session.token === token) await saveSession({ ...session, token: null });
+}
+
 function ignoreRefusal(error: unknown): void {
   if (!(error instanceof RefusedError)) throw error;
 }
@@ -124,14 +139,37 @@ async function credentialsFor(item: QueuedItem): Promise<Credentials> {
   const session = await getSession(item.eventId);
   if (!session) return {};
   if (session.token) return { token: session.token, key: session.key };
-  return joinNow(session);
+  return joinOnce(session);
+}
+
+const joining = new Map<string, Promise<Credentials>>();
+
+/** Uploads run side by side, but a phone takes only one place at the event: whoever comes second waits for the first. */
+function joinOnce(session: StoredSession): Promise<Credentials> {
+  const { eventId } = session;
+  const current = joining.get(eventId) ?? joinNow(session).finally(() => joining.delete(eventId));
+  joining.set(eventId, current);
+  return current;
 }
 
 async function joinNow(session: StoredSession): Promise<Credentials> {
-  const joined = await join(session.slug, { displayName: session.displayName, key: session.key });
+  // The other upload may have finished joining while this one was reading.
+  const known = await getSession(session.eventId);
+  if (known?.token) return { token: known.token, key: known.key };
+  const joined = await join(session.slug, {
+    displayName: session.displayName,
+    key: session.key,
+    capturedAt: await firstPhotoAt(session.eventId),
+  });
   const latest = (await getSession(session.eventId)) ?? session;
   await saveSession({ ...latest, token: joined.token, shotsUsed: Math.max(latest.shotsUsed, joined.guest.shotsUsed) });
   return { token: joined.token, key: session.key };
+}
+
+/** Tells a closed event that this phone holds photos from before it closed. */
+async function firstPhotoAt(eventId: string): Promise<string | null> {
+  const times = (await listQueue(eventId)).filter((item) => item.state !== 'rejected').map((item) => item.capturedAt);
+  return times.sort()[0] ?? null;
 }
 
 async function postpone(item: QueuedItem, error: unknown): Promise<void> {
@@ -145,11 +183,6 @@ async function postpone(item: QueuedItem, error: unknown): Promise<void> {
     if (FINAL.has(error.code) || attempts >= MAX_STRANGE_FAILURES) {
       await patchItem(item.clientId, { state: 'rejected', reason: error.code, attempts });
       return;
-    }
-    // The server forgot this phone: drop the token and join again on the next try.
-    if (error.code === 'session_required') {
-      const session = await getSession(item.eventId);
-      if (session) await saveSession({ ...session, token: null });
     }
     const wait = error.retryAfterSeconds ? error.retryAfterSeconds * 1000 : retryDelay(attempts);
     await patchItem(item.clientId, { attempts, nextAttemptAt: Date.now() + wait });

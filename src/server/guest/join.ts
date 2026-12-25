@@ -5,15 +5,20 @@ import { PLANS } from '@/lib/plans';
 import { getDb, schema } from '@/server/db';
 import type { EventRow, GuestSessionRow } from '@/server/db/schema';
 import type { GuestErrorCode } from '@/server/http/responses';
+import { tookItInTime } from './late';
 import { issueGuestToken } from './token';
 
 const { events, guestSessions } = schema;
 
 export type JoinResult = { ok: true; guest: GuestSessionRow; token: string } | { ok: false; code: GuestErrorCode };
 
-/** Adds a phone to the event. The guest limit is checked and counted in one statement, so a rush at the door cannot overshoot it. */
-export async function joinEvent(event: EventRow, displayName: string | null): Promise<JoinResult> {
-  if (!event.isActive) return { ok: false, code: 'paused' };
+/**
+ * Adds a phone to the event. A closed event only takes phones that were offline and still hold a photo from before:
+ * `firstPhotoAt` says when, and every photo is checked again as it is sent. The guest limit is checked and counted in one statement, so a rush at the door cannot overshoot it.
+ */
+export async function joinEvent(event: EventRow, displayName: string | null, firstPhotoAt: Date | null = null): Promise<JoinResult> {
+  const isLate = firstPhotoAt !== null && tookItInTime(event, firstPhotoAt);
+  if (!event.isActive && !isLate) return { ok: false, code: 'paused' };
   const { maxGuests } = PLANS[event.tier];
   const db = await getDb();
 

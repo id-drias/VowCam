@@ -10,13 +10,10 @@ import { isUniqueViolation } from '@/server/db/errors';
 import type { EventRow, GuestSessionRow, MediaItemRow } from '@/server/db/schema';
 import type { GuestErrorCode } from '@/server/http/responses';
 import { getStorage, storageKeys, type UploadTarget } from '@/server/storage';
+import { DAY_MS, LATE_UPLOAD_DAYS, tookItInTime } from './late';
 import { makeThumbnail } from './thumbnail';
 
 const { events, guestSessions, mediaItems } = schema;
-
-/** Phones that were offline when the camera closed have this long to send what they already took. */
-const LATE_UPLOAD_DAYS = 14;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const uploadRequestSchema = z.object({
   clientId: z.uuid(),
@@ -175,12 +172,6 @@ function clampCaptureTime(capturedAt: Date): Date {
   const tenYears = 10 * 365 * DAY_MS;
   if (capturedAt.getTime() > now + 5 * 60_000 || capturedAt.getTime() < now - tenYears) return new Date(now);
   return capturedAt;
-}
-
-function tookItInTime(event: EventRow, capturedAt: Date): boolean {
-  if (!event.closedAt) return false;
-  const closed = event.closedAt.getTime();
-  return capturedAt.getTime() <= closed && Date.now() <= closed + LATE_UPLOAD_DAYS * DAY_MS;
 }
 
 export type CompleteResult = { ok: true; mediaId: string } | { ok: false; code: GuestErrorCode };

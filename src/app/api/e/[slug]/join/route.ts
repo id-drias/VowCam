@@ -11,6 +11,8 @@ const bodySchema = z.object({
   displayName: z.string().trim().max(40).nullish(),
   key: z.string().max(40).nullish(),
   token: z.string().max(200).nullish(),
+  /** When the oldest photo waiting on the phone was taken. Gets a phone that was offline into an event that has closed. */
+  capturedAt: z.iso.datetime({ offset: true }).nullish(),
 });
 
 const YEAR = 365 * 24 * 60 * 60;
@@ -39,7 +41,7 @@ export async function POST(request: Request, context: RouteContext<'/api/e/[slug
   const joins = await rateLimit(`join:${event.id}:${clientNetwork(request.headers)}`, 400, 10 * 60);
   if (!joins.allowed) return guestError('too_many_requests', {}, { 'Retry-After': String(joins.retryAfterSeconds) });
 
-  const result = await joinEvent(event, displayName);
+  const result = await joinEvent(event, displayName, body.data.capturedAt ? new Date(body.data.capturedAt) : null);
   if (!result.ok) return guestError(result.code);
   return withCookie(event.id, result.token, { guest: toGuestView(result.guest), token: result.token });
 }

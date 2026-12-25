@@ -54,7 +54,10 @@ export interface JoinResponse {
   token: string;
 }
 
-export function join(slug: string, body: { displayName?: string | null; key?: string | null; token?: string | null }) {
+export function join(
+  slug: string,
+  body: { displayName?: string | null; key?: string | null; token?: string | null; capturedAt?: string | null },
+) {
   return call<JoinResponse>(`/api/e/${slug}/join`, { method: 'POST', body: JSON.stringify(body) }, {}, 10_000);
 }
 

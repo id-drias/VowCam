@@ -11,6 +11,9 @@ function fakeServer() {
   const server = {
     online: true,
     requests: [] as string[],
+    joins: [] as { capturedAt?: string }[],
+    /** A token this server no longer recognises. */
+    forgotten: null as null | string,
     bookings: new Map<string, { mediaId: string; done: boolean }>(),
     files: new Map<string, number>(),
     shotsUsed: 0,
@@ -32,8 +35,14 @@ function fakeServer() {
     server.inFlight--;
     const refusal = server.refuse?.(path);
     if (refusal) return reply({ error: refusal.error }, refusal.status, refusal.headers);
+    if (server.forgotten && new Headers(init.headers).get('authorization') === `Bearer ${server.forgotten}`) {
+      return reply({ error: 'session_required' }, 401);
+    }
 
-    if (path.endsWith('/join')) return reply({ token: 'fresh-token', guest: { shotsUsed: 0 } });
+    if (path.endsWith('/join')) {
+      server.joins.push(JSON.parse(String(init.body)) as { capturedAt?: string });
+      return reply({ token: 'fresh-token', guest: { shotsUsed: 0 } });
+    }
     if (path.endsWith('/uploads')) {
       const body = JSON.parse(String(init.body)) as { clientId: string };
       let booking = server.bookings.get(body.clientId);
@@ -149,6 +158,33 @@ describe('the upload queue', () => {
     expect(server.requests[0]).toBe('POST /api/e/sarah-and-leo/join');
     expect((await getSession(EVENT))?.token).toBe('fresh-token');
     expect(await listQueue()).toEqual([]);
+  });
+
+  it('takes one place at the event, however many photos were waiting to sign in', async () => {
+    await saveSession({ eventId: EVENT, slug: 'sarah-and-leo', token: null, key: 'K7M2PQ', displayName: 'Nora', shotsUsed: 0 });
+    await Promise.all(Array.from({ length: 5 }, () => shoot()));
+    await syncQueue();
+    expect(await listQueue()).toEqual([]);
+    expect(server.joins).toHaveLength(1);
+  });
+
+  it('takes one new place when the server forgot the phone while photos were on their way', async () => {
+    server.forgotten = 'token';
+    await Promise.all(Array.from({ length: 5 }, () => shoot()));
+    await syncQueue();
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect(server.joins).toHaveLength(1);
+  });
+
+  it('says when its first photo was taken, so it can still sign in after the camera closed', async () => {
+    await saveSession({ eventId: EVENT, slug: 'sarah-and-leo', token: null, key: 'K7M2PQ', displayName: 'Nora', shotsUsed: 0 });
+    await shoot({ capturedAt: '2027-06-12T21:30:00.000Z' });
+    await shoot({ capturedAt: '2027-06-12T20:15:00.000Z' });
+    await shoot({ capturedAt: '2027-06-12T18:00:00.000Z', state: 'rejected' });
+    await shoot({ capturedAt: '2027-06-12T17:00:00.000Z', eventId: 'event-2', state: 'rejected' });
+    await syncQueue();
+    expect(server.joins).toMatchObject([{ capturedAt: '2027-06-12T20:15:00.000Z' }]);
   });
 
   it('keeps a refused photo on the phone with the reason', async () => {
