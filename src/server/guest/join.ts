@@ -14,7 +14,8 @@ export type JoinResult = { ok: true; guest: GuestSessionRow; token: string } | {
 
 /**
  * Adds a phone to the event. A closed event only takes phones that were offline and still hold a photo from before:
- * `firstPhotoAt` says when, and every photo is checked again as it is sent. The guest limit is checked and counted in one statement, so a rush at the door cannot overshoot it.
+ * `firstPhotoAt` says when, and every photo is checked again as it is sent.
+ * The guest limit is checked and counted in one statement, so a rush at the door cannot overshoot it.
  */
 export async function joinEvent(event: EventRow, displayName: string | null, firstPhotoAt: Date | null = null): Promise<JoinResult> {
   const isLate = firstPhotoAt !== null && tookItInTime(event, firstPhotoAt);
