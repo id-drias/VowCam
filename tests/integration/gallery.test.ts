@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { GET as live } from '@/app/api/e/[slug]/live/route';
 import { GET as media } from '@/app/api/e/[slug]/media/route';
 import { calendarFile } from '@/lib/calendar';
-import { HOST_FILTERS, type GalleryPage } from '@/lib/media-view';
+import { HOST_FILTERS, LIVE_LIBRARY, type GalleryPage, type LiveResponse } from '@/lib/media-view';
 import { getDb } from '@/server/db';
 import { events, mediaItems, type EventRow } from '@/server/db/schema';
 import { removeCover, setCover } from '@/server/events/cover';
@@ -233,6 +234,20 @@ function unpack(file: string, folder: string): void {
   });
   expect(opened).toBe(true);
 }
+
+describe('the live screen in a big album', () => {
+  it('renews as many links as the screen keeps pictures', async () => {
+    const { event, ids } = await eventWithPhotos(1);
+    const db = await getDb();
+    const [first] = await db.select().from(mediaItems).where(eq(mediaItems.id, ids[0]!));
+    const copies = Array.from({ length: LIVE_LIBRARY + 5 }, (_, i) => ({
+      ...first!, id: randomUUID(), clientId: randomUUID(), readyAt: new Date(first!.readyAt!.getTime() + (i + 1) * 1000),
+    }));
+    await db.insert(mediaItems).values(copies);
+    const { items } = (await ask(live, event)).body as LiveResponse;
+    expect(items.map((item) => item.id)).toEqual(copies.slice(-LIVE_LIBRARY).map((copy) => copy.id));
+  });
+});
 
 describe('the ZIP', () => {
   it('holds every original, intact, with tidy names, at the promised size', async () => {

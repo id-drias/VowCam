@@ -21,7 +21,7 @@ interface ShowState {
 }
 
 type Action =
-  | { type: 'answer'; answer: LiveResponse; isFirst: boolean; seed: number }
+  | { type: 'answer'; answer: LiveResponse; isFirst: boolean; isWhole: boolean; seed: number }
   | { type: 'advance'; invite: boolean; seed: number };
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 31);
@@ -45,11 +45,11 @@ function reduce(state: ShowState, action: Action): ShowState {
   if (action.type === 'advance') {
     return fill({ ...state, previous: state.current, current: state.upcoming, upcoming: null }, action.invite, action.seed);
   }
-  const { answer, isFirst } = action;
+  const { answer, isFirst, isWhole } = action;
   if (answer.locked) return { playlist: EMPTY_PLAYLIST, previous: null, current: null, upcoming: null };
 
   const wasEmpty = state.playlist.library.size === 0;
-  let playlist = addToPlaylist(removeFromPlaylist(state.playlist, answer.gone), answer.items, { asNew: !isFirst });
+  let playlist = addToPlaylist(removeFromPlaylist(state.playlist, answer.gone), answer.items, { asNew: !isFirst, isWhole });
   // The first photo of the night replaces the "scan me" slide at once.
   const keepsCurrent = !isShowing(state.current, answer.gone) && !(wasEmpty && answer.items.length > 0);
   let upcoming = isShowing(state.upcoming, answer.gone) ? null : state.upcoming;
@@ -99,7 +99,7 @@ export function useLiveShow(slug: string, accessKey: string | null, initial: Liv
       memory.current.since = answer.locked ? null : answer.serverTime;
       setClockOffset(new Date(answer.serverTime).getTime() - (askedAt + Date.now()) / 2);
       setEvent(answer);
-      dispatch({ type: 'answer', answer, isFirst, seed: newSeed() });
+      dispatch({ type: 'answer', answer, isFirst, isWhole: !since, seed: newSeed() });
     } catch {
       // No connection: the show goes on with the photos it has.
     }

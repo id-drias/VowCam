@@ -28,6 +28,12 @@ export interface FirstGalleryPage extends GalleryPage {
   favourites: MediaView[];
 }
 
+/**
+ * How many pictures the live screen keeps. A full reload has to bring as many, because links run out:
+ * whatever it leaves out can no longer be shown.
+ */
+export const LIVE_LIBRARY = 400;
+
 /** One answer to the live screen. */
 export interface LiveResponse {
   locked: boolean;

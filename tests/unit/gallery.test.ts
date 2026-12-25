@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { columnCount, layoutMasonry } from '@/client/gallery/masonry';
 import { appendPage, compareNewest, insertByTime } from '@/client/gallery/merge';
 import { addToPlaylist, EMPTY_PLAYLIST, INVITE_EVERY, nextSlide, putBack, removeFromPlaylist, type Playlist, type Slide } from '@/client/live/playlist';
+import { LIVE_LIBRARY } from '@/lib/media-view';
 import { formatBytes } from '@/lib/bytes';
 import { isLocalAddress } from '@/lib/guest-url';
 import type { MediaView } from '@/lib/media-view';
@@ -143,6 +144,22 @@ describe('the slideshow', () => {
     const [slide, playlist] = nextSlide(addToPlaylist(EMPTY_PLAYLIST, landscapes, { asNew: false }), options);
     const { slides } = run(putBack(playlist, slide), 8);
     expect(new Set(slides.flatMap((entry) => entry.items.map((item) => item.id))).size).toBe(8);
+  });
+
+  it('keeps no picture whose link was left out of a renewal', () => {
+    const album = (from: number, to: number, url: string) => Array.from({ length: to - from }, (_, i) => photo(`n${from + i}`, 0, { url }));
+    let playlist = addToPlaylist(EMPTY_PLAYLIST, album(0, 200, '/old'), { asNew: false, isWhole: true });
+    for (const item of album(200, 700, '/old')) playlist = addToPlaylist(playlist, [item], { asNew: true });
+    // A reload brings the newest pictures only, as many as the screen keeps.
+    const renewed = addToPlaylist(playlist, album(700 - LIVE_LIBRARY, 700, '/renewed'), { asNew: true, isWhole: true });
+    expect(renewed.library.size).toBe(LIVE_LIBRARY);
+    const { slides } = run({ ...renewed, fresh: [], round: [] }, LIVE_LIBRARY);
+    expect(slides.flatMap((slide) => slide.items).filter((item) => item.url === '/old')).toEqual([]);
+  });
+
+  it('empties the show when a reload finds nothing to see', () => {
+    const start = addToPlaylist(EMPTY_PLAYLIST, landscapes, { asNew: false, isWhole: true });
+    expect(addToPlaylist(start, [], { asNew: true, isWhole: true }).library.size).toBe(0);
   });
 
   it('renews links without showing old photos as new', () => {

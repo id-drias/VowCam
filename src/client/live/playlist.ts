@@ -1,4 +1,4 @@
-import type { MediaView } from '@/lib/media-view';
+import { LIVE_LIBRARY, type MediaView } from '@/lib/media-view';
 
 export interface Slide {
   id: string;
@@ -22,19 +22,24 @@ export const EMPTY_PLAYLIST: Playlist = { library: new Map(), fresh: [], round: 
 
 /** After this many slides, the whole screen shows the QR code once. */
 export const INVITE_EVERY = 12;
-const LIBRARY_LIMIT = 400;
 
 export const ratioOf = (item: MediaView) => (item.width && item.height ? item.width / item.height : 0.75);
 const isTallPhoto = (item: MediaView) => item.kind === 'PHOTO' && ratioOf(item) < 0.9;
 
-export function addToPlaylist(playlist: Playlist, items: MediaView[], { asNew }: { asNew: boolean }): Playlist {
-  if (items.length === 0) return playlist;
-  const library = new Map(playlist.library);
-  const added = items.filter((item) => !library.has(item.id)).map((item) => item.id);
+interface AddOptions {
+  asNew: boolean;
+  /** These items are the whole show, with renewed links. Pictures missing from them have links that run out, so they go. */
+  isWhole?: boolean;
+}
+
+export function addToPlaylist(playlist: Playlist, items: MediaView[], { asNew, isWhole = false }: AddOptions): Playlist {
+  if (items.length === 0 && !isWhole) return playlist;
+  const library = new Map(isWhole ? [] : playlist.library);
+  const added = items.filter((item) => !playlist.library.has(item.id)).map((item) => item.id);
   // Known pictures are stored again too: their links have been renewed.
   for (const item of items) library.set(item.id, item);
   for (const id of library.keys()) {
-    if (library.size <= LIBRARY_LIMIT) break;
+    if (library.size <= LIVE_LIBRARY) break;
     library.delete(id);
   }
   return {

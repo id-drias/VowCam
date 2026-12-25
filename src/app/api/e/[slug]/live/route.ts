@@ -1,11 +1,10 @@
 import { isRevealed } from '@/lib/event-rules';
-import type { LiveResponse } from '@/lib/media-view';
+import { LIVE_LIBRARY, type LiveResponse } from '@/lib/media-view';
 import { isUuid } from '@/server/events/queries';
 import { enterEvent } from '@/server/guest/access';
 import { guestJson } from '@/server/http/responses';
 import { findGone, listSince } from '@/server/media/queries';
 
-const FIRST_LOAD = 200;
 const PER_POLL = 40;
 const MAX_SHOWING = 12;
 
@@ -28,7 +27,7 @@ export async function GET(request: Request, context: RouteContext<'/api/e/[slug]
   const showing = (params.get('showing') ?? '').split(',').filter(isUuid).slice(0, MAX_SHOWING);
   const [items, gone] = locked
     ? [[], showing]
-    : await Promise.all([listSince(event.id, from, from ? PER_POLL : FIRST_LOAD), findGone(event.id, showing)]);
+    : await Promise.all([listSince(event.id, from, from ? PER_POLL : LIVE_LIBRARY), findGone(event.id, showing)]);
 
   return guestJson({
     locked,
