@@ -35,7 +35,11 @@ interface AddOptions {
 export function addToPlaylist(playlist: Playlist, items: MediaView[], { asNew, isWhole = false }: AddOptions): Playlist {
   if (items.length === 0 && !isWhole) return playlist;
   const library = new Map(isWhole ? [] : playlist.library);
-  const added = items.filter((item) => !playlist.library.has(item.id)).map((item) => item.id);
+  // When hosts take pictures down, a reload reaches further back. What comes before a picture we had is not news.
+  const lastKnown = items.map((item) => playlist.library.has(item.id)).lastIndexOf(true);
+  const isNews = (index: number) => asNew && !(isWhole && index < lastKnown);
+  const added = items.flatMap(({ id }, index) => (playlist.library.has(id) ? [] : [{ id, isNews: isNews(index) }]));
+  const pick = (news: boolean) => added.filter((item) => item.isNews === news).map((item) => item.id);
   // Known pictures are stored again too: their links have been renewed.
   for (const item of items) library.set(item.id, item);
   for (const id of library.keys()) {
@@ -45,8 +49,8 @@ export function addToPlaylist(playlist: Playlist, items: MediaView[], { asNew, i
   return {
     ...playlist,
     library,
-    fresh: asNew ? [...playlist.fresh, ...added] : playlist.fresh,
-    round: asNew ? playlist.round : [...playlist.round, ...added],
+    fresh: [...playlist.fresh, ...pick(true)],
+    round: [...playlist.round, ...pick(false)],
   };
 }
 
