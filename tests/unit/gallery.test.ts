@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { columnCount, layoutMasonry } from '@/client/gallery/masonry';
 import { appendPage, compareNewest, insertByTime } from '@/client/gallery/merge';
 import { addToPlaylist, EMPTY_PLAYLIST, INVITE_EVERY, nextSlide, putBack, removeFromPlaylist, type Playlist, type Slide } from '@/client/live/playlist';
-import { LIVE_LIBRARY } from '@/lib/media-view';
 import { formatBytes } from '@/lib/bytes';
 import { isLocalAddress } from '@/lib/guest-url';
-import type { MediaView } from '@/lib/media-view';
+import { LIVE_LIBRARY, type MediaView } from '@/lib/media-view';
 import { usualPaper } from '@/lib/signs';
 
 const photo = (id: string, minute = 0, overrides: Partial<MediaView> = {}): MediaView => ({
@@ -155,6 +154,14 @@ describe('the slideshow', () => {
     expect(renewed.library.size).toBe(LIVE_LIBRARY);
     const { slides } = run({ ...renewed, fresh: [], round: [] }, LIVE_LIBRARY);
     expect(slides.flatMap((slide) => slide.items).filter((item) => item.url === '/old')).toEqual([]);
+  });
+
+  it('does not present pictures from earlier as just taken when a reload reaches further back', () => {
+    const album = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => photo(`n${from + i}`));
+    const start = addToPlaylist(EMPTY_PLAYLIST, album(50, 100), { asNew: false, isWhole: true });
+    const reloaded = addToPlaylist(start, [...album(40, 60), ...album(70, 102)], { asNew: true, isWhole: true });
+    expect(reloaded.fresh).toEqual(['n100', 'n101']);
+    expect(reloaded.round).toEqual(expect.arrayContaining(album(40, 50).map((item) => item.id)));
   });
 
   it('empties the show when a reload finds nothing to see', () => {

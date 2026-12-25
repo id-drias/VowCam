@@ -26,10 +26,21 @@ export interface ExportFile {
   lastModified: Date;
 }
 
-/** Decides every name and folder up front, so all parts unzip into one tidy album. */
-export function planExport(event: Pick<EventRow, 'title' | 'timezone'>, rows: ExportRow[], cleanSizes: Map<string, number>): ExportFile[] {
-  const root = safeFileName(event.title, 'Photos');
-  const taken = new Set<string>();
+/**
+ * Decides every name and folder up front, so all parts unzip into one tidy album.
+ * `given` holds the names of files in parts that were handed out before, by key: those stay as they are.
+ * `reserved` are all names that may already be on the hosts' computer, so nothing else gets them.
+ */
+export function planExport(
+  event: Pick<EventRow, 'title' | 'timezone'>,
+  rows: ExportRow[],
+  cleanSizes: Map<string, number>,
+  given: ReadonlyMap<string, string> = new Map(),
+  reserved: readonly string[] = [],
+): ExportFile[] {
+  // A new title must not split the album over two folders.
+  const root = reserved[0]?.split('/')[0] ?? safeFileName(event.title, 'Photos');
+  const taken = new Set(reserved.map((name) => name.slice(root.length + 1).toLowerCase()));
   const unique = (folder: string, name: string) => {
     const dot = name.lastIndexOf('.');
     let candidate = name;
@@ -43,11 +54,12 @@ export function planExport(event: Pick<EventRow, 'title' | 'timezone'>, rows: Ex
   return rows.flatMap(({ item, by }) => {
     const name = downloadName(item, by, event.timezone);
     const files: ExportFile[] = [
-      { key: item.storageKey, name: unique(FOLDERS[item.type], name), size: item.sizeBytes, lastModified: item.capturedAt },
+      { key: item.storageKey, name: given.get(item.storageKey) ?? unique(FOLDERS[item.type], name), size: item.sizeBytes, lastModified: item.capturedAt },
     ];
     const cleanSize = item.cleanKey ? cleanSizes.get(item.cleanKey) : undefined;
     if (item.cleanKey && cleanSize) {
-      files.push({ key: item.cleanKey, name: unique('Photos without film look', name), size: cleanSize, lastModified: item.capturedAt });
+      const cleanName = given.get(item.cleanKey) ?? unique('Photos without film look', name);
+      files.push({ key: item.cleanKey, name: cleanName, size: cleanSize, lastModified: item.capturedAt });
     }
     return files;
   });

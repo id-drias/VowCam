@@ -1,7 +1,7 @@
 import { enterAsHost } from '@/server/http/host-api';
-import { planExport, readCleanSizes, splitIntoParts, streamZip } from '@/server/media/export';
+import { streamZip } from '@/server/media/export';
+import { listParts, takePart } from '@/server/media/export-parts';
 import { safeFileName } from '@/server/media/names';
-import { listForExport } from '@/server/media/queries';
 import { contentDisposition } from '@/server/storage/disposition';
 
 /** Large albums take a while to stream. Serverless hosts cut requests off at this many seconds. */
@@ -10,7 +10,8 @@ export const maxDuration = 300;
 export interface ExportPlan {
   files: number;
   bytes: number;
-  parts: { files: number; bytes: number }[];
+  /** `given`: handed out before, so its files will not change. */
+  parts: { number: number; files: number; bytes: number; given: boolean }[];
 }
 
 /** Without `part`: what there is to download. With `part=1`, `part=2` and so on: that ZIP. */
@@ -19,11 +20,14 @@ export async function GET(request: Request, context: RouteContext<'/api/host/eve
   if (access.denied) return access.denied;
   const { event } = access;
 
-  const rows = await listForExport(event.id);
-  const parts = splitIntoParts(planExport(event, rows, await readCleanSizes(rows)));
   const wanted = new URL(request.url).searchParams.get('part');
   if (wanted === null) {
-    const sizes = parts.map((files) => ({ files: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) }));
+    const sizes = (await listParts(event)).map(({ number, files, given }) => ({
+      number,
+      files: files.length,
+      bytes: files.reduce((sum, file) => sum + file.size, 0),
+      given,
+    }));
     const plan: ExportPlan = {
       files: sizes.reduce((sum, part) => sum + part.files, 0),
       bytes: sizes.reduce((sum, part) => sum + part.bytes, 0),
@@ -32,10 +36,10 @@ export async function GET(request: Request, context: RouteContext<'/api/host/eve
     return Response.json(plan, { headers: { 'Cache-Control': 'no-store' } });
   }
 
-  const files = parts[Number(wanted) - 1];
-  if (!files) return new Response('There is nothing to download yet.', { status: 404 });
-  const { stream, length } = streamZip(files);
-  const suffix = parts.length > 1 ? ` (${wanted} of ${parts.length})` : '';
+  const part = await takePart(event, Number(wanted));
+  if (!part) return new Response('There is nothing to download yet.', { status: 404 });
+  const { stream, length } = streamZip(part.files);
+  const suffix = part.isOnly ? '' : ` (part ${wanted})`;
   return new Response(stream, {
     headers: {
       'Content-Type': 'application/zip',

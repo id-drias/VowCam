@@ -16,9 +16,10 @@ import { events, mediaItems, type EventRow } from '@/server/db/schema';
 import { removeCover, setCover } from '@/server/events/cover';
 import { revealNow } from '@/server/events/mutations';
 import { planExport, readCleanSizes, splitIntoParts, streamZip, type ExportFile } from '@/server/media/export';
+import { listParts, takePart } from '@/server/media/export-parts';
 import { deleteMedia, flagMedia, setGuestBlocked } from '@/server/media/mutations';
 import { downloadName, safeFileName } from '@/server/media/names';
-import { listContributors, listForExport, listForHost, openHostGallery, PAGE_SIZE } from '@/server/media/queries';
+import { listContributors, listForExport, listForHost, openHostGallery, PAGE_SIZE, type ExportRow } from '@/server/media/queries';
 import { getStorage } from '@/server/storage';
 import { readEvent, seedEvent, withTestApp } from '../helpers/app';
 import { jpeg, joinAs, phone } from '../helpers/guest';
@@ -246,6 +247,109 @@ describe('the live screen in a big album', () => {
     await db.insert(mediaItems).values(copies);
     const { items } = (await ask(live, event)).body as LiveResponse;
     expect(items.map((item) => item.id)).toEqual(copies.slice(-LIVE_LIBRARY).map((copy) => copy.id));
+  });
+});
+
+describe('an album in several ZIPs', () => {
+  /** Two photos to a part. */
+  async function bigAlbum(count: number) {
+    const album = await eventWithPhotos(count);
+    const [{ item }] = (await listForExport(album.event.id)) as [ExportRow];
+    const event = await readEvent(album.event.id);
+    const idsIn = (files: ExportFile[]) => files.map((file) => file.key.split('/')[2]!);
+    return {
+      ...album,
+      take: async (number: number) => idsIn((await takePart(event, number, item.sizeBytes * 2))?.files ?? []),
+      list: async () => (await listParts(event, item.sizeBytes * 2)).map(({ number, files, given }) => ({ number, ids: idsIn(files), given })),
+    };
+  }
+
+  it('loses no photo when one is hidden between two downloads', async () => {
+    const { event, ids, take } = await bigAlbum(6);
+    const downloaded = await take(1);
+    expect(downloaded).toEqual(ids.slice(0, 2));
+    await flagMedia(event.id, [ids[0]!], { isHidden: true });
+    downloaded.push(...(await take(2)), ...(await take(3)));
+    expect(downloaded).toEqual(ids);
+  });
+
+  it('puts a photo that arrives late in a part of its own, wherever it belongs in the evening', async () => {
+    const { guest, ids, take, list } = await bigAlbum(4);
+    const downloaded = [...(await take(1)), ...(await take(2))];
+    const { mediaId: late } = await guest.shoot({ capturedAt: new Date(Date.now() - 60 * 60_000).toISOString() });
+    expect(await list()).toEqual([
+      { number: 1, ids: ids.slice(0, 2), given: true },
+      { number: 2, ids: ids.slice(2), given: true },
+      { number: 3, ids: [late], given: false },
+    ]);
+    expect([...downloaded, ...(await take(3))].sort()).toEqual([...ids, late].sort());
+  });
+
+  it('brings a photo along that was hidden during the first download', async () => {
+    const { event, ids, take } = await bigAlbum(5);
+    await flagMedia(event.id, [ids[1]!], { isHidden: true });
+    const downloaded = await take(1);
+    await flagMedia(event.id, [ids[1]!], { isHidden: false });
+    downloaded.push(...(await take(2)), ...(await take(3)));
+    expect(downloaded.sort()).toEqual([...ids].sort());
+  });
+
+  it('gives the same part again, in any order, without what the hosts deleted', async () => {
+    const { event, ids, take, list } = await bigAlbum(6);
+    expect(await take(3)).toEqual(ids.slice(4));
+    expect(await take(1)).toEqual(ids.slice(0, 2));
+    await deleteMedia(event.id, [ids[0]!, ids[2]!, ids[3]!]);
+    expect(await take(1)).toEqual([ids[1]]);
+    expect(await list()).toEqual([
+      { number: 1, ids: [ids[1]], given: true },
+      { number: 3, ids: ids.slice(4), given: true },
+    ]);
+    expect(await take(2)).toEqual([]);
+  });
+
+  it('brings back in a new part what a second download of the first one left out', async () => {
+    const { event, guest, ids, take, list } = await bigAlbum(5);
+    await take(1);
+    await flagMedia(event.id, [ids[0]!], { isHidden: true });
+    // The first download broke off, so this one is what the hosts really have.
+    const downloaded = await take(1);
+    await flagMedia(event.id, [ids[0]!], { isHidden: false });
+    await guest.shoot();
+    for (const { number } of (await list()).slice(1)) downloaded.push(...(await take(number)));
+    expect(downloaded).toEqual(expect.arrayContaining(ids));
+    const names = (await listParts(event)).flatMap((part) => part.files.map((file) => file.name));
+    expect(new Set(names).size).toBe(6);
+  });
+
+  it('works out two parts asked for at once from the same album', async () => {
+    const { ids, take } = await bigAlbum(6);
+    expect((await Promise.all([take(1), take(2), take(3), take(1)])).slice(0, 3).flat()).toEqual(ids);
+  });
+
+  it('never uses a name twice, and keeps one folder when the event is renamed', async () => {
+    const { event, guest, take } = await bigAlbum(4);
+    const db = await getDb();
+    const sameSecond = new Date('2027-06-12T19:04:33.100Z');
+    await db.update(mediaItems).set({ capturedAt: sameSecond }).where(eq(mediaItems.eventId, event.id));
+    await take(1);
+    await db.update(events).set({ title: 'Another name' }).where(eq(events.id, event.id));
+    await guest.shoot();
+    await db.update(mediaItems).set({ capturedAt: sameSecond }).where(eq(mediaItems.eventId, event.id));
+    const names = (await listParts(await readEvent(event.id))).flatMap((part) => part.files.map((file) => file.name.toLowerCase()));
+    expect(names).toHaveLength(5);
+    expect(new Set(names).size).toBe(5);
+    expect(new Set(names.map((name) => name.split('/')[0])).size).toBe(1);
+  });
+
+  it('remembers nothing for an album that fits in one', async () => {
+    const { event, ids } = await eventWithPhotos(3);
+    const row = await readEvent(event.id);
+    expect(await takePart(row, 1)).toMatchObject({ isOnly: true });
+    await flagMedia(event.id, [ids[0]!], { isHidden: true });
+    expect(await listParts(row)).toMatchObject([{ number: 1, given: false }]);
+    expect((await takePart(row, 1))?.files).toHaveLength(2);
+    expect(await takePart(row, 2)).toBeNull();
+    expect(await takePart(row, Number('x'))).toBeNull();
   });
 });
 

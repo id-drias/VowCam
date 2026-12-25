@@ -220,6 +220,32 @@ export const mediaItems = pgTable(
   ],
 );
 
+export interface ExportedFile {
+  key: string;
+  name: string;
+  /** Was hidden or gone when the part was handed out again. If it returns, it goes in a new part. */
+  leftOut?: true;
+}
+
+/**
+ * Which files went into each ZIP of an album too big for one. Parts that were
+ * handed out never change, so nothing can slip from one into another.
+ */
+export const exportParts = pgTable(
+  'export_parts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    /** Counts from 1. */
+    number: integer('number').notNull(),
+    files: jsonb('files').$type<ExportedFile[]>().notNull(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex('export_parts_number_idx').on(table.eventId, table.number)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Payments                                                             */
 /* ------------------------------------------------------------------ */
@@ -297,4 +323,5 @@ export type EventRow = typeof events.$inferSelect;
 export type NewEventRow = typeof events.$inferInsert;
 export type GuestSessionRow = typeof guestSessions.$inferSelect;
 export type MediaItemRow = typeof mediaItems.$inferSelect;
+export type ExportPartRow = typeof exportParts.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;

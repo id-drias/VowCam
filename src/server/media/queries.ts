@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { FirstGalleryPage, FirstHostPage, GalleryPage, GuestSummary, HostFilter, HostGalleryPage, MediaView } from '@/lib/media-view';
 import type { MediaKind } from '@/lib/media-rules';
-import { getDb, schema } from '@/server/db';
+import { getDb, schema, type Executor } from '@/server/db';
 import type { MediaItemRow } from '@/server/db/schema';
 import { getStorage } from '@/server/storage';
 import { downloadName } from './names';
@@ -226,8 +226,8 @@ export interface ExportRow {
 }
 
 /** Everything the ZIP holds: all that is not hidden, oldest first. */
-export async function listForExport(eventId: string): Promise<ExportRow[]> {
-  const db = await getDb();
+export async function listForExport(eventId: string, executor?: Executor): Promise<ExportRow[]> {
+  const db = executor ?? (await getDb());
   return db
     .select({ item: mediaItems, by: guestSessions.displayName })
     .from(mediaItems)

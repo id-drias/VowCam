@@ -15,6 +15,13 @@
       "when": 1797455787212,
       "tag": "0001_late_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798218098955,
+      "tag": "0002_export_parts",
+      "breakpoints": true
     }
   ]
 }
