@@ -1,3 +1,4 @@
+import type { ReportReason } from '@/lib/reports';
 import type { Locale } from './locales';
 
 type PluralForms = Partial<Record<Intl.LDMLPluralRule, string>> & { other: string };
@@ -10,6 +11,28 @@ const plural = (locale: Locale, forms: PluralForms) => {
 };
 
 const en = {
+  // Reporting a photo
+  report: 'Report',
+  reportTitle: 'Report this photo',
+  reportWhy: 'What is wrong with it?',
+  reportReasons: { me: 'I’m in it, and I don’t want to be', illegal: 'It is illegal or intimate', other: 'Something else' } as Record<ReportReason, string>,
+  reportMessage: 'Anything we should know? (optional)',
+  reportEmail: 'Your email, if you want an answer (optional)',
+  reportGoes: 'The hosts see your report, but not who sent it or your email. If it is illegal or intimate, we see it too and hide the photo until somebody has looked.',
+  reportSend: 'Send report',
+  reportSent: 'Thank you. The hosts have been told.',
+  reportFailed: 'That did not send. Check your connection and try again.',
+  reportTooMany: 'That is a lot of reports. Try again in an hour.',
+  reportEmails: {
+    receivedSubject: (number: string) => `We received your report ${number}`,
+    received: (event: string) => `Thank you. We received your report about a file in “${event}” and passed it on to the hosts. We write again when it is decided.`,
+    hidden: 'Until then, nobody can see it in the album.',
+    outcomeSubject: (number: string) => `What came of your report ${number}`,
+    removed: (event: string) => `The file you reported in “${event}” has been taken out of the album.`,
+    kept: (event: string) => `The file you reported in “${event}” was looked at, and stays in the album.`,
+    disagree: (email: string) => `If you do not agree, reply to ${email} with your report number, and we look at it ourselves. You can also go to a court or an authority.`,
+  },
+
   // Welcome
   shotsEach: plural('en', { one: 'You get # shot.', other: 'You get # shots.' }),
   shotsUnlimited: 'Take as many as you like.',
@@ -172,6 +195,27 @@ const en = {
 export type GuestStrings = typeof en;
 
 const fr: GuestStrings = {
+  report: 'Signaler',
+  reportTitle: 'Signaler cette photo',
+  reportWhy: 'Quel est le problème ?',
+  reportReasons: { me: 'J’y figure, et je ne le souhaite pas', illegal: 'Elle est illégale ou intime', other: 'Autre chose' },
+  reportMessage: 'Quelque chose à préciser ? (facultatif)',
+  reportEmail: 'Votre e-mail, si vous voulez une réponse (facultatif)',
+  reportGoes: 'Les hôtes voient votre signalement, mais ni qui l’a envoyé ni votre e-mail. Si la photo est illégale ou intime, nous le voyons aussi et la masquons jusqu’à ce que quelqu’un l’ait regardée.',
+  reportSend: 'Envoyer',
+  reportSent: 'Merci. Les hôtes sont prévenus.',
+  reportFailed: 'L’envoi a échoué. Vérifiez le réseau et réessayez.',
+  reportTooMany: 'Cela fait beaucoup de signalements. Réessayez dans une heure.',
+  reportEmails: {
+    receivedSubject: (number) => `Nous avons reçu votre signalement ${number}`,
+    received: (event) => `Merci. Nous avons reçu votre signalement d’un fichier de « ${event} » et l’avons transmis aux hôtes. Nous vous écrirons quand une décision sera prise.`,
+    hidden: 'D’ici là, personne ne peut le voir dans l’album.',
+    outcomeSubject: (number) => `La suite donnée à votre signalement ${number}`,
+    removed: (event) => `Le fichier que vous avez signalé dans « ${event} » a été retiré de l’album.`,
+    kept: (event) => `Le fichier que vous avez signalé dans « ${event} » a été examiné, et reste dans l’album.`,
+    disagree: (email) => `Si vous n’êtes pas d’accord, écrivez à ${email} avec votre numéro de signalement, et nous l’examinerons nous-mêmes. Vous pouvez aussi saisir un tribunal ou une autorité.`,
+  },
+
   shotsEach: plural('fr', { one: 'Vous avez # photo.', other: 'Vous avez # photos.' }),
   shotsUnlimited: 'Prenez-en autant que vous voulez.',
   developsAt: (when) => `Toutes les photos se développent ${when}.`,
@@ -324,6 +368,27 @@ const fr: GuestStrings = {
 };
 
 const es: GuestStrings = {
+  report: 'Denunciar',
+  reportTitle: 'Denunciar esta foto',
+  reportWhy: '¿Qué problema hay?',
+  reportReasons: { me: 'Salgo en ella y no quiero', illegal: 'Es ilegal o íntima', other: 'Otra cosa' },
+  reportMessage: '¿Algo que debamos saber? (opcional)',
+  reportEmail: 'Tu correo, si quieres una respuesta (opcional)',
+  reportGoes: 'Los anfitriones ven tu denuncia, pero no quién la envía ni tu correo. Si es ilegal o íntima, también la vemos nosotros y ocultamos la foto hasta que alguien la revise.',
+  reportSend: 'Enviar',
+  reportSent: 'Gracias. Hemos avisado a los anfitriones.',
+  reportFailed: 'No se ha enviado. Comprueba la conexión e inténtalo de nuevo.',
+  reportTooMany: 'Son muchas denuncias. Inténtalo de nuevo dentro de una hora.',
+  reportEmails: {
+    receivedSubject: (number) => `Hemos recibido tu denuncia ${number}`,
+    received: (event) => `Gracias. Hemos recibido tu denuncia sobre un archivo de «${event}» y se la hemos pasado a los anfitriones. Te escribiremos cuando haya una decisión.`,
+    hidden: 'Hasta entonces, nadie puede verlo en el álbum.',
+    outcomeSubject: (number) => `Resultado de tu denuncia ${number}`,
+    removed: (event) => `El archivo que denunciaste en «${event}» se ha retirado del álbum.`,
+    kept: (event) => `El archivo que denunciaste en «${event}» se ha revisado y sigue en el álbum.`,
+    disagree: (email) => `Si no estás de acuerdo, escribe a ${email} con tu número de denuncia y lo revisaremos nosotros. También puedes acudir a un tribunal o a una autoridad.`,
+  },
+
   shotsEach: plural('es', { one: 'Tienes # foto.', other: 'Tienes # fotos.' }),
   shotsUnlimited: 'Haz todas las que quieras.',
   developsAt: (when) => `Las fotos de todos se revelan ${when}.`,
@@ -476,6 +541,27 @@ const es: GuestStrings = {
 };
 
 const ar: GuestStrings = {
+  report: 'إبلاغ',
+  reportTitle: 'الإبلاغ عن هذه الصورة',
+  reportWhy: 'ما المشكلة فيها؟',
+  reportReasons: { me: 'أظهر فيها ولا أريد ذلك', illegal: 'غير قانونية أو حميمة', other: 'سبب آخر' },
+  reportMessage: 'هل هناك ما يجب أن نعرفه؟ (اختياري)',
+  reportEmail: 'بريدك الإلكتروني إن أردت رداً (اختياري)',
+  reportGoes: 'يرى المضيفون بلاغك، لكنهم لا يرون من أرسله ولا بريدك. إذا كانت الصورة غير قانونية أو حميمة، نراها نحن أيضاً ونخفيها حتى يراجعها أحد.',
+  reportSend: 'إرسال البلاغ',
+  reportSent: 'شكراً. تم إبلاغ المضيفين.',
+  reportFailed: 'لم يتم الإرسال. تحقق من الاتصال وحاول مجدداً.',
+  reportTooMany: 'هذه بلاغات كثيرة. حاول مجدداً بعد ساعة.',
+  reportEmails: {
+    receivedSubject: (number) => `وصلنا بلاغك ${number}`,
+    received: (event) => `شكراً. وصلنا بلاغك عن ملف في «${event}» ونقلناه إلى المضيفين. سنكتب إليك عند اتخاذ القرار.`,
+    hidden: 'حتى ذلك الحين، لا يمكن لأحد رؤيته في الألبوم.',
+    outcomeSubject: (number) => `نتيجة بلاغك ${number}`,
+    removed: (event) => `أُزيل الملف الذي أبلغت عنه في «${event}» من الألبوم.`,
+    kept: (event) => `تمت مراجعة الملف الذي أبلغت عنه في «${event}» وسيبقى في الألبوم.`,
+    disagree: (email) => `إذا لم توافق، فاكتب إلى ${email} مع رقم بلاغك وسنراجعه بأنفسنا. ويمكنك أيضاً اللجوء إلى محكمة أو جهة مختصة.`,
+  },
+
   shotsEach: plural('ar', {
     one: 'لديك لقطة واحدة.',
     two: 'لديك لقطتان.',

@@ -1,6 +1,8 @@
 import { BRAND } from '@/lib/brand';
 import { formatDay, formatMoment, WITHDRAWAL_DAYS } from '@/lib/orders';
-import { formatPrice, PLANS, type Tier } from '@/lib/plans';
+import { formatPrice, gigabytes, PLANS, type Tier } from '@/lib/plans';
+import type { ReportReason } from '@/lib/reports';
+import { NOTICE_DAYS } from '@/lib/retention';
 
 /** A sentence with a link in it. */
 interface Linked {
@@ -43,7 +45,7 @@ export const en = {
     return [...included[to], ...plans[to].features];
   },
 
-  footer: { label: 'Footer', withdraw: 'Withdraw from a contract', terms: 'Terms', privacy: 'Privacy' },
+  footer: { label: 'Footer', withdraw: 'Withdraw from a contract', account: 'Your account', terms: 'Terms', privacy: 'Privacy', help: 'Help' },
 
   table: {
     noCard: 'No card needed',
@@ -82,7 +84,7 @@ export const en = {
     total: 'Total price',
     once: 'Once, for this event. No subscription, and nothing is added at checkout.',
     runs: 'Starts and ends',
-    runsText: 'Starts as soon as your payment goes through, and runs until you delete the event.',
+    runsText: 'Starts as soon as your payment goes through. Photos then stay online until 12 months after the event, unless you delete it sooner.',
     paying: 'Paying',
     payingText: 'On the next page, which belongs to Stripe, our payment provider. You can still go back there.',
     mind: 'Changing your mind',
@@ -136,7 +138,7 @@ export const en = {
     nothingPaid: 'You did not pay anything for this, so there is nothing to pay back.',
     allBack: (price: string) => `You get all of it back, ${price}, in the way you paid.`,
     fairShare: `Photos have arrived since you paid, so we may keep a fair share for what you used until now. We write to you, and you have the rest back within ${WITHDRAWAL_DAYS} days, in the way you paid.`,
-    eventStays: 'The event then goes back to the limits it had before. Nothing in it is deleted.',
+    eventStays: `The event then goes back to the limits it had before. Nothing in it is deleted right away. If its time online is over with the smaller pass, we warn you at least ${NOTICE_DAYS} days before.`,
     name: 'Your name',
     email: 'Email for the confirmation',
     emailHint: 'We send you proof of your withdrawal, with the date and time.',
@@ -145,10 +147,32 @@ export const en = {
     back: 'Back',
   },
 
+  accountPage: {
+    title: 'Your account',
+    signedInAs: (email: string) => `You are signed in as ${email}.`,
+    deleteTitle: 'Delete your account',
+    deletes: (events: number) =>
+      `This deletes your account${events === 0 ? '' : events === 1 ? ' and your event, with every photo, clip and voice note in it' : ` and your ${events} events, with every photo, clip and voice note in them`}. QR codes stop working, and nobody can bring anything back.`,
+    downloadFirst: 'Download your ZIPs first.',
+    canWithdraw: linked('You can still withdraw from a contract and get money back. Do that first, under', 'Your orders', '.'),
+    books: 'We keep past orders for our books, because tax law asks us to.',
+    typeEmail: (email: string) => `Type ${email} to confirm`,
+    confirm: 'Delete my account',
+    deleting: 'Deleting',
+    wrong: 'That is not your email address. Nothing was deleted.',
+    done: 'Your account is deleted.',
+  },
+
   invoiceProblems: {
     signIn: 'Sign in to see your invoice.',
     unknown: 'There is no such order.',
     notYet: 'This order has no invoice yet. Try again in a few minutes.',
+  },
+
+  privacyPage: {
+    title: 'Privacy',
+    description: `What ${BRAND.name} stores, who sees it, and how to have it removed.`,
+    intro: 'Your party photos belong to the people at the party. We store them, show them to the people the hosts invited, and do nothing else with them.',
   },
 
   termsPage: {
@@ -182,7 +206,7 @@ export const en = {
       pass: (product: string, from: string | null) => `Pass: ${product}${from ? ` (upgrade from ${from})` : ''}`,
       event: (event: string) => `Event: ${event}`,
       paid: (price: string, taxNote: string | null) => `Paid: ${price}, once${taxNote ? `. ${taxNote}` : ''}`,
-      runs: 'Runs: from now until you delete the event',
+      runs: 'Runs: from now until 12 months after the event, or until you delete it',
       ordered: 'What you ordered:',
       soldBy: 'Sold by:',
       agreed: (moment: string) => `On ${moment} you agreed to this:`,
@@ -206,6 +230,64 @@ export const en = {
       allBack: (price: string) => `You get all of it back: ${price}, in the way you paid. Banks usually need 5 to 10 days to show it.`,
       fairShare: `Photos have arrived since you paid, so we work out the share for what you used until now. You hear from us, and have your money back in the way you paid, within ${WITHDRAWAL_DAYS} days.`,
       keep: 'Please keep this email.',
+    },
+
+    events: {
+      help: `Questions? Write to ${BRAND.supportEmail}.`,
+      created: {
+        subject: (title: string) => `${title}: your guest link and signs`,
+        intro: (title: string) => `Your event “${title}” is set up. Keep this email: everything you need for the day is in it.`,
+        link: (url: string) => `Guest link: ${url}`,
+        code: (code: string) => `Guest code: ${code}`,
+        signs: (url: string) => `Signs to print: ${url}`,
+        page: (url: string) => `Your event page: ${url}`,
+        develops: (when: string) => `The photos develop ${when}. You get an email when they do.`,
+        instant: 'Guests see the photos as they are taken.',
+        pass: (name: string, guests: number | null, photos: number | null, day: string) =>
+          `You have the ${name} pass: ${guests === null ? 'unlimited guests' : `${guests} guests`} and ${photos === null ? 'unlimited photos' : `${photos} photos`}, online until ${day}. We remind you before then.`,
+        tryIt: 'Scan the code with your own phone and take a few shots before the day. You can delete them afterwards.',
+      },
+      developed: {
+        subject: (title: string) => `Your film is ready: ${title}`,
+        intro: (title: string, files: number) => `The photos of “${title}” have developed. Your guests sent ${files === 1 ? '1 file' : `${files} files`}, and everyone with the code can look at them now.`,
+        toApprove: (count: number) => `${count === 1 ? '1 of them waits' : `${count} of them wait`} for you to approve. Guests do not see those yet.`,
+        look: (url: string) => `Look at them, pick your favourites and download everything as a ZIP here: ${url}`,
+        kept: (day: string) => `They stay online until ${day}. Please download the ZIP, so that you have a copy of your own.`,
+      },
+      full: {
+        subject: (title: string) => `${title} is full: new photos are waiting`,
+        intro: (title: string, name: string, reached: string) => `“${title}” has reached a limit of the ${name} pass: ${reached}.`,
+        guests: (count: number) => `${count} guests`,
+        photos: (count: number) => `${count} photos`,
+        storage: (bytes: number) => `${gigabytes(bytes)} of storage`,
+        waiting: 'Nothing is lost. New photos stay on your guests’ phones, and send themselves when there is room and the page is open.',
+        upgrade: (url: string) => `A bigger pass makes room at once: ${url}`,
+        freePlace: (url: string) => `You can also free a place, by deleting what a guest sent or blocking a phone that should not be there: ${url}`,
+        makeRoom: (url: string) => `You can also make room by deleting what you do not need. Download the ZIP first: ${url}`,
+      },
+      expiring: {
+        subject: (title: string, day: string) => `${title}: download your photos before ${day}`,
+        intro: (title: string, day: string) => `The time your pass keeps “${title}” online is nearly over. On ${day} we delete the event, with every photo, clip and voice note in it.`,
+        download: (url: string) => `Download everything as a ZIP before then: ${url}`,
+        upgrade: (name: string, url: string) => `Want to keep it online for longer? With the ${name} pass, photos stay for 12 months after the event: ${url}`,
+        final: 'After that day nobody can bring the photos back, and we cannot either.',
+      },
+      account: {
+        subject: `Your ${BRAND.name} account is deleted`,
+        done: 'We have deleted your account and all of your events, with every photo, clip and voice note in them.',
+        books: 'If you ever bought a pass, we keep the order and your email address for our books, because tax law asks us to.',
+        notYou: `Was this not you? Write to ${BRAND.supportEmail} at once.`,
+      },
+      reported: {
+        subject: (title: string) => `Somebody reported a photo: ${title}`,
+        intro: (title: string) => `Somebody asks you to look at a file in “${title}”.`,
+        why: (reason: string) => `Why: ${reason}`,
+        reasons: { me: 'they are in it and do not want to be', illegal: 'they say it is illegal or intimate', other: 'something else' } as Record<ReportReason, string>,
+        message: (message: string) => `They wrote: ${message}`,
+        hidden: 'We have hidden it from your guests until you decide.',
+        stillThere: 'Your guests can still see it.',
+        decide: (url: string) => `Please look at it soon, and hide, delete or keep it: ${url}`,
+      },
     },
 
     signIn: {

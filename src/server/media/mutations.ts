@@ -37,7 +37,7 @@ export async function deleteMedia(eventId: string, ids: string[]): Promise<void>
   if (ids.length === 0) return;
   const db = await getDb();
   const { keys, answers } = await db.transaction(async (tx) => {
-    const mine = await tx.select({ id: mediaItems.id }).from(mediaItems).where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids)));
+    const mine = await tx.select({ id: mediaItems.id }).from(mediaItems).where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids))).orderBy(mediaItems.id).for('update');
     const answers = await settleReports(tx, mine.map(({ id }) => id), 'removed');
     const rows = await tx
       .delete(mediaItems)

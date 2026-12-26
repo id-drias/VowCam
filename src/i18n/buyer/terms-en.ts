@@ -1,7 +1,10 @@
 import { BRAND } from '@/lib/brand';
 import { WITHDRAWAL_DAYS } from '@/lib/orders';
 import { formatPrice, gigabytes, PLANS } from '@/lib/plans';
+import { NOTICE_DAYS } from '@/lib/retention';
 import { sellerLines, type TermsSection } from '@/lib/terms';
+
+const { free, standard, pro } = PLANS;
 
 /** Says the same as terms-fr.ts, section by section. Change both together. */
 export const termsEn = (): TermsSection[] => [
@@ -11,6 +14,7 @@ export const termsEn = (): TermsSection[] => [
     body: [
       'Hosts get an event page, a camera for their guests, a shared gallery, and their files back as a download. It all works in a current browser on a phone or computer, with nothing to install. What is included depends on the pass, as listed on the price table on the day you buy it.',
       `“Unlimited photos” means we do not count them. Each event has storage: ${gigabytes(PLANS.free.maxStorageBytes)} with ${PLANS.free.name}, ${gigabytes(PLANS.standard.maxStorageBytes)} with ${PLANS.standard.name} and ${gigabytes(PLANS.pro.maxStorageBytes)} with ${PLANS.pro.name}. One guest can use up to ${gigabytes(PLANS.free.maxGuestBytes)}, ${gigabytes(PLANS.standard.maxGuestBytes)} and ${gigabytes(PLANS.pro.maxGuestBytes)} of it.`,
+      `Photos stay online for a limited time after the event: ${free.keptDays} days with ${free.name}, and 12 months with ${standard.name} and ${pro.name}. The time starts on the day of the event, or later if you made the event or its photos develop after that. Then we delete the event with everything in it. We tell hosts by email at least ${NOTICE_DAYS} days before, so there is time to download the ZIP.`,
       'The law guarantees that a digital service does what was promised for as long as it is provided. If ours does not, tell us and we put it right, or you can have the price reduced or end the contract.',
     ],
   },
@@ -35,6 +39,7 @@ export const termsEn = (): TermsSection[] => [
     heading: 'What nobody may upload',
     body: [
       'Anything illegal, sexual content involving minors, intimate images of people who did not agree, threats, or files meant to harm someone’s device. We remove such content, may close the event, and report it where the law asks us to.',
+      'Anyone who can see a photo can report it with the button below it. The hosts are told and decide. If the report is about something illegal or intimate, we are told too, and the photo is hidden until somebody has looked at it. Whoever leaves an email address hears what was decided, and can write to {support} if they do not agree.',
     ],
   },
   {

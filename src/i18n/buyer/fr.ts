@@ -1,6 +1,7 @@
 import { BRAND } from '@/lib/brand';
 import { formatDay, formatMoment, WITHDRAWAL_DAYS } from '@/lib/orders';
 import { formatPrice, gigabytes, PLANS, type Tier } from '@/lib/plans';
+import { NOTICE_DAYS } from '@/lib/retention';
 import type { BuyerStrings, PlanWords } from './en';
 
 /*
@@ -22,6 +23,7 @@ const plans: Record<Tier, PlanWords> = {
       'Rendus argentiques et révélation programmée',
       'Cartes QR à imprimer et diaporama en direct',
       'Un ZIP de l’ensemble',
+      `Photos en ligne pendant ${free.keptDays} jours`,
     ],
   },
   standard: {
@@ -31,6 +33,7 @@ const plans: Record<Tier, PlanWords> = {
       `${standard.maxGuests} invités`,
       `Photos illimitées, dans ${go(standard.maxStorageBytes)} de stockage`,
       `Vidéos jusqu’à ${standard.maxVideoSeconds} secondes`,
+      'Photos en ligne pendant 12 mois',
     ],
   },
   pro: {
@@ -73,7 +76,7 @@ export const fr: BuyerStrings = {
     return [...included[to], ...plans[to].features];
   },
 
-  footer: { label: 'Pied de page', withdraw: 'Renoncer à un contrat', terms: 'Conditions générales', privacy: 'Confidentialité (en anglais)' },
+  footer: { label: 'Pied de page', withdraw: 'Renoncer à un contrat', account: 'Votre compte', terms: 'Conditions générales', privacy: 'Confidentialité', help: 'Aide' },
 
   table: {
     noCard: 'Sans carte bancaire',
@@ -112,7 +115,7 @@ export const fr: BuyerStrings = {
     total: 'Prix total',
     once: 'Une seule fois, pour cet événement. Sans abonnement, et rien ne s’ajoute au moment de payer.',
     runs: 'Début et fin',
-    runsText: 'Commence dès que votre paiement est validé, et dure jusqu’à ce que vous supprimiez l’événement.',
+    runsText: 'Commence dès que votre paiement est validé. Les photos restent ensuite en ligne jusqu’à 12 mois après l’événement, sauf si vous le supprimez avant.',
     paying: 'Paiement',
     payingText: 'Sur la page suivante, celle de Stripe, notre prestataire de paiement. Vous pourrez encore revenir en arrière.',
     mind: 'Changer d’avis',
@@ -165,7 +168,7 @@ export const fr: BuyerStrings = {
     nothingPaid: 'Vous n’avez rien payé, il n’y a donc rien à rembourser.',
     allBack: (price) => `Nous vous remboursons tout, soit ${price}, par le moyen de paiement que vous avez utilisé.`,
     fairShare: `Des photos sont arrivées depuis votre paiement : nous pouvons donc garder une part équitable pour ce que vous avez utilisé jusqu’ici. Nous vous écrivons, et vous recevez le reste dans les ${WITHDRAWAL_DAYS} jours, par le moyen de paiement que vous avez utilisé.`,
-    eventStays: 'L’événement retrouve ensuite ses limites d’avant. Rien n’y est supprimé.',
+    eventStays: `L’événement retrouve ensuite ses limites d’avant. Rien n’y est supprimé tout de suite. Si sa durée de mise en ligne est dépassée avec la formule plus petite, nous vous prévenons au moins ${NOTICE_DAYS} jours avant.`,
     name: 'Votre nom',
     email: 'E-mail pour la confirmation',
     emailHint: 'Nous vous envoyons la preuve de votre rétractation, avec la date et l’heure.',
@@ -174,10 +177,32 @@ export const fr: BuyerStrings = {
     back: 'Retour',
   },
 
+  accountPage: {
+    title: 'Votre compte',
+    signedInAs: (email) => `Vous êtes sur le compte ${email}.`,
+    deleteTitle: 'Supprimer votre compte',
+    deletes: (events) =>
+      `Cela supprime votre compte${events === 0 ? '' : events === 1 ? ' et votre événement, avec toutes ses photos, ses vidéos et ses messages vocaux' : ` et vos ${events} événements, avec toutes leurs photos, leurs vidéos et leurs messages vocaux`}. Les QR codes ne marchent plus, et personne ne peut rien récupérer.`,
+    downloadFirst: 'Téléchargez d’abord vos ZIP.',
+    canWithdraw: { before: 'Vous pouvez encore renoncer à un contrat et être remboursé. Faites-le d’abord, dans', link: 'Vos commandes', after: '.' },
+    books: 'Nous gardons vos anciennes commandes dans notre comptabilité, car la loi fiscale nous le demande.',
+    typeEmail: (email) => `Tapez ${email} pour confirmer`,
+    confirm: 'Supprimer mon compte',
+    deleting: 'Suppression en cours',
+    wrong: 'Ce n’est pas votre adresse e-mail. Rien n’a été supprimé.',
+    done: 'Votre compte est supprimé.',
+  },
+
   invoiceProblems: {
     signIn: 'Connectez-vous pour voir votre facture.',
     unknown: 'Cette commande n’existe pas.',
     notYet: 'Cette commande n’a pas encore de facture. Réessayez dans quelques minutes.',
+  },
+
+  privacyPage: {
+    title: 'Confidentialité',
+    description: `Ce que ${BRAND.name} conserve, qui le voit, et comment le faire supprimer.`,
+    intro: 'Les photos de votre fête appartiennent aux personnes qui y étaient. Nous les stockons, nous les montrons aux personnes que les hôtes ont invitées, et nous n’en faisons rien d’autre.',
   },
 
   termsPage: {
@@ -210,7 +235,7 @@ export const fr: BuyerStrings = {
       pass: (product, from) => `Produit : ${product}${from ? ` (à la place de ${from})` : ''}`,
       event: (event) => `Événement : ${event}`,
       paid: (price, taxNote) => `Payé : ${price}, en une seule fois${taxNote ? `. ${taxNote}` : ''}`,
-      runs: 'Durée : dès maintenant, jusqu’à ce que vous supprimiez l’événement',
+      runs: 'Durée : dès maintenant et jusqu’à 12 mois après l’événement, ou jusqu’à ce que vous le supprimiez',
       ordered: 'Ce que vous avez commandé :',
       soldBy: 'Vendu par :',
       agreed: (moment) => `Le ${moment}, vous avez accepté ceci :`,
@@ -235,6 +260,64 @@ export const fr: BuyerStrings = {
       allBack: (price) => `Nous vous remboursons tout : ${price}, par le moyen de paiement que vous avez utilisé. Les banques mettent en général 5 à 10 jours à l’afficher.`,
       fairShare: `Des photos sont arrivées depuis votre paiement : nous calculons donc la part de ce que vous avez utilisé jusqu’ici. Nous vous écrivons, et vous recevez le reste dans les ${WITHDRAWAL_DAYS} jours, par le moyen de paiement que vous avez utilisé.`,
       keep: 'Conservez cet e-mail.',
+    },
+
+    events: {
+      help: `Une question ? Écrivez à ${BRAND.supportEmail}.`,
+      created: {
+        subject: (title) => `${title} : votre lien invité et vos cartes`,
+        intro: (title) => `Votre événement ${quoted(title)} est prêt. Gardez cet e-mail : il contient tout ce qu’il vous faut pour le jour J.`,
+        link: (url) => `Lien pour les invités : ${url}`,
+        code: (code) => `Code invité : ${code}`,
+        signs: (url) => `Cartes à imprimer : ${url}`,
+        page: (url) => `La page de votre événement : ${url}`,
+        develops: (when) => `Les photos se développent ${when}. Vous recevrez alors un e-mail.`,
+        instant: 'Les invités voient les photos au fur et à mesure.',
+        pass: (name, guests, photos, day) =>
+          `Vous avez la formule ${name} : ${guests === null ? 'invités illimités' : `${guests} invités`} et ${photos === null ? 'photos illimitées' : `${photos} photos`}, en ligne jusqu’au ${day}. Nous vous préviendrons avant cette date.`,
+        tryIt: 'Scannez le code avec votre téléphone et prenez quelques photos avant le jour J. Vous pourrez les supprimer ensuite.',
+      },
+      developed: {
+        subject: (title) => `Votre pellicule est prête : ${title}`,
+        intro: (title, files) => `Les photos de ${quoted(title)} sont développées. Vos invités ont envoyé ${files === 1 ? '1 fichier' : `${files} fichiers`}, et toutes les personnes qui ont le code peuvent maintenant les voir.`,
+        toApprove: (count) => `${count === 1 ? '1 fichier attend' : `${count} fichiers attendent`} votre accord. Les invités ne les voient pas encore.`,
+        look: (url) => `Regardez-les, choisissez vos préférées et téléchargez le tout en ZIP ici : ${url}`,
+        kept: (day) => `Elles restent en ligne jusqu’au ${day}. Téléchargez le ZIP pour en avoir une copie à vous.`,
+      },
+      full: {
+        subject: (title) => `${title} : la limite est atteinte, des photos attendent`,
+        intro: (title, name, reached) => `${quoted(title)} a atteint une limite de la formule ${name} : ${reached}.`,
+        guests: (count) => `${count} invités`,
+        photos: (count) => `${count} photos`,
+        storage: (bytes) => `${go(bytes)} de stockage`,
+        waiting: 'Rien n’est perdu. Les nouvelles photos restent sur le téléphone de vos invités, et partent toutes seules dès qu’il y a de la place et que la page est ouverte.',
+        upgrade: (url) => `Une formule supérieure libère de la place tout de suite : ${url}`,
+        freePlace: (url) => `Vous pouvez aussi libérer une place, en supprimant ce qu’un invité a envoyé ou en bloquant un téléphone qui n’a rien à faire là : ${url}`,
+        makeRoom: (url) => `Vous pouvez aussi faire de la place en supprimant ce qui ne vous sert pas. Téléchargez d’abord le ZIP : ${url}`,
+      },
+      expiring: {
+        subject: (title, day) => `${title} : téléchargez vos photos avant le ${day}`,
+        intro: (title, day) => `La durée de mise en ligne de ${quoted(title)} prévue par votre formule touche à sa fin. Le ${day}, nous supprimons l’événement, avec toutes ses photos, ses vidéos et ses messages vocaux.`,
+        download: (url) => `Téléchargez le tout en ZIP avant cette date : ${url}`,
+        upgrade: (name, url) => `Vous voulez le garder en ligne plus longtemps ? Avec la formule ${name}, les photos restent 12 mois après l’événement : ${url}`,
+        final: 'Après cette date, personne ne peut récupérer les photos, et nous non plus.',
+      },
+      account: {
+        subject: `Votre compte ${BRAND.name} est supprimé`,
+        done: 'Nous avons supprimé votre compte et tous vos événements, avec toutes leurs photos, leurs vidéos et leurs messages vocaux.',
+        books: 'Si vous avez acheté une formule, nous gardons la commande et votre adresse e-mail dans notre comptabilité, car la loi fiscale nous le demande.',
+        notYou: `Ce n’était pas vous ? Écrivez tout de suite à ${BRAND.supportEmail}.`,
+      },
+      reported: {
+        subject: (title) => `Une photo a été signalée : ${title}`,
+        intro: (title) => `Une personne vous demande de regarder un fichier de ${quoted(title)}.`,
+        why: (reason) => `Raison : ${reason}`,
+        reasons: { me: 'elle y figure et ne le souhaite pas', illegal: 'selon elle, le contenu est illégal ou intime', other: 'autre chose' },
+        message: (message) => `Son message : ${message}`,
+        hidden: 'Nous l’avons masqué pour vos invités en attendant votre décision.',
+        stillThere: 'Vos invités peuvent encore le voir.',
+        decide: (url) => `Regardez-le rapidement, puis masquez-le, supprimez-le ou gardez-le : ${url}`,
+      },
     },
 
     signIn: {

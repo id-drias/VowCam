@@ -130,8 +130,14 @@ export async function deleteEvent(event: EventRow): Promise<void> {
   const db = await getDb();
   // Rows first: a failed file removal leaves orphans to clean up, never a gallery of broken photos.
   const { keys, answers } = await db.transaction(async (tx) => {
-    const reported = await tx.select({ id: reports.mediaItemId }).from(reports).where(and(eq(reports.eventId, event.id), isNull(reports.resolvedAt)));
-    const answers = await settleReports(tx, reported.flatMap(({ id }) => id ?? []), 'removed');
+    const reported = await tx
+      .select({ id: mediaItems.id })
+      .from(mediaItems)
+      .innerJoin(reports, and(eq(reports.mediaItemId, mediaItems.id), isNull(reports.resolvedAt)))
+      .where(eq(mediaItems.eventId, event.id))
+      .orderBy(mediaItems.id)
+      .for('update', { of: mediaItems });
+    const answers = await settleReports(tx, reported.map(({ id }) => id), 'removed');
     // In the same order as uploads (see media/room.ts), which may be arriving right now.
     const files = await tx.delete(mediaItems).where(eq(mediaItems.eventId, event.id)).returning();
     await tx.select({ id: guestSessions.id }).from(guestSessions).where(eq(guestSessions.eventId, event.id)).orderBy(guestSessions.id).for('update');

@@ -42,6 +42,10 @@ export async function letGoOfOldEvents(now: Date): Promise<number> {
     .innerJoin(outbox, and(eq(outbox.eventId, events.id), sql`${outbox.key} = 'expiring:' || ${events.id}`))
     .where(and(isBefore(now), isNotNull(outbox.sentAt), lte(outbox.sentAt, new Date(now.getTime() - NOTICE_DAYS * DAY_MS))))
     .limit(PER_RUN);
-  for (const { event } of over) await deleteEvent(event);
-  return over.length;
+  let gone = 0;
+  for (const { event } of over) {
+    // One that will not go does not keep the others.
+    await deleteEvent(event).then(() => gone++, (error: unknown) => console.error(`[events] ${event.id} is due to go, but could not be deleted`, error));
+  }
+  return gone;
 }

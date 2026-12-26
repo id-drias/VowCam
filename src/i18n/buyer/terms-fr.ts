@@ -1,6 +1,7 @@
 import { BRAND } from '@/lib/brand';
 import { WITHDRAWAL_DAYS } from '@/lib/orders';
 import { formatPrice, gigabytes, PLANS } from '@/lib/plans';
+import { NOTICE_DAYS } from '@/lib/retention';
 import { sellerLines, type TermsSection } from '@/lib/terms';
 import { fr } from './fr';
 
@@ -17,6 +18,7 @@ export const termsFr = (): TermsSection[] => [
     body: [
       'Les hôtes obtiennent une page pour leur événement, un appareil photo pour leurs invités, une galerie partagée et le téléchargement de tous leurs fichiers. Tout fonctionne dans un navigateur récent, sur téléphone ou sur ordinateur, sans rien installer. Ce qui est compris dépend de la formule, selon le tableau des prix en vigueur le jour de votre achat.',
       `« Photos illimitées » veut dire que nous ne les comptons pas. Chaque événement a un espace de stockage : ${go(free.maxStorageBytes)} avec ${plans.free.name}, ${go(standard.maxStorageBytes)} avec ${plans.standard.name} et ${go(pro.maxStorageBytes)} avec ${plans.pro.name}. Un même invité peut en utiliser jusqu’à ${go(free.maxGuestBytes)}, ${go(standard.maxGuestBytes)} et ${go(pro.maxGuestBytes)} respectivement.`,
+      `Les photos restent en ligne pendant une durée limitée après l’événement : ${free.keptDays} jours avec ${plans.free.name}, et 12 mois avec ${plans.standard.name} et ${plans.pro.name}. Cette durée commence le jour de l’événement, ou plus tard si vous avez créé l’événement ou si ses photos se développent après cette date. Ensuite, nous supprimons l’événement et tout ce qu’il contient. Nous prévenons les hôtes par e-mail au moins ${NOTICE_DAYS} jours avant, pour leur laisser le temps de télécharger le ZIP.`,
       'La loi garantit qu’un service numérique est conforme à ce qui a été promis aussi longtemps qu’il est fourni. Si le nôtre ne l’est pas, dites-le-nous : nous le mettons en conformité, ou vous pouvez obtenir une réduction du prix ou mettre fin au contrat.',
     ],
   },
@@ -41,6 +43,7 @@ export const termsFr = (): TermsSection[] => [
     heading: 'Ce que personne ne peut envoyer',
     body: [
       'Tout contenu illégal, tout contenu sexuel impliquant des mineurs, les images intimes de personnes qui n’ont pas donné leur accord, les menaces, ou les fichiers destinés à endommager un appareil. Nous retirons ces contenus, pouvons fermer l’événement et les signalons lorsque la loi nous le demande.',
+      'Toute personne qui voit une photo peut la signaler avec le bouton placé dessous. Les hôtes sont prévenus et décident. Si le signalement concerne un contenu illégal ou intime, nous sommes prévenus aussi, et la photo est masquée jusqu’à ce que quelqu’un l’ait regardée. Les personnes qui laissent une adresse e-mail sont informées de la décision, et peuvent écrire à {support} si elles ne sont pas d’accord.',
     ],
   },
   {
