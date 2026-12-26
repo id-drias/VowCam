@@ -1,12 +1,12 @@
 import 'server-only';
-import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
+import { and, countDistinct, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { LOCALES } from '@/i18n/locales';
 import { BRAND } from '@/lib/brand';
 import { REPORT_REASONS } from '@/lib/reports';
 import { getDb, schema, type Executor } from '@/server/db';
 import type { EventRow, ReportRow } from '@/server/db/schema';
-import { reportedEmail, reportOutcomeEmail, reportReceivedEmail, ownerReportEmail } from '@/server/email/events';
+import { moreReportsEmail, ownerMoreReportsEmail, ownerReportEmail, reportedEmail, reportOutcomeEmail, reportReceivedEmail } from '@/server/email/events';
 import { noteEmail, queueEmail, sendNoted } from '@/server/email/outbox';
 import { rateLimit } from '@/server/rate-limit';
 import { findGone } from './queries';
@@ -27,31 +27,74 @@ export const reportSchema = z.object({
 });
 export type ReportInput = z.output<typeof reportSchema>;
 
-/** So that one phone cannot empty the album by crying wolf. After that the report counts, but the photo stays. */
-const HIDES_PER_PHONE = 3;
-const DAY_S = 24 * 60 * 60;
+const HOUR_S = 60 * 60;
+const DAY_S = 24 * HOUR_S;
 
-/** Returns false when guests cannot see this photo (any more). */
-export async function reportMedia(event: EventRow, mediaId: string, input: ReportInput, phone: string): Promise<boolean> {
-  if ((await findGone(event.id, [mediaId])).length > 0) return false;
+/** So that nobody can empty the album by crying wolf. After that a report still counts, but the photo stays. */
+const HIDES_PER_PHONE = 3;
+/** Hidden by reports nobody has answered yet. */
+const HIDDEN_AT_ONCE = 10;
+/** One by one, for hosts and for us. After that, once an hour that there are more. */
+const EMAILS_PER_EVENT = 10;
+
+export interface Reporter {
+  /** A phone that has sent something, or else the network: joining again must not start the count over. */
+  phone: string;
+  network: string;
+}
+
+/** Nobody checks that the address is theirs, so what we send there is limited in every direction. */
+async function mayAnswer(address: string, event: EventRow, network: string): Promise<boolean> {
+  const limits = [
+    [`report-answer:${address.toLowerCase()}`, 3],
+    [`report-answer-host:${event.hostId}`, 30],
+    [`report-answer-from:${network}`, 20],
+  ] as const;
+  for (const [what, limit] of limits) if (!(await rateLimit(what, limit, DAY_S)).allowed) return false;
+  return true;
+}
+
+async function mayHide(eventId: string, phone: string): Promise<boolean> {
   const db = await getDb();
+  const [waiting] = await db.select({ files: countDistinct(reports.mediaItemId) }).from(reports).where(and(eq(reports.eventId, eventId), eq(reports.hidIt, true), isNull(reports.resolvedAt)));
+  return waiting!.files < HIDDEN_AT_ONCE && (await rateLimit(`report-hides:${eventId}:${phone}`, HIDES_PER_PHONE, DAY_S)).allowed;
+}
+
+/** Returns null when guests cannot see this photo (any more). */
+export async function reportMedia(event: EventRow, mediaId: string, input: ReportInput, { phone, network }: Reporter): Promise<{ hidden: boolean } | null> {
+  if ((await findGone(event.id, [mediaId])).length > 0) return null;
+  const db = await getDb();
+  const email = input.email && (await mayAnswer(input.email, event, network)) ? input.email : null;
   // Somebody looked at this one before and found nothing wrong with it.
   const [cleared] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.mediaItemId, mediaId), eq(reports.outcome, 'kept'))).limit(1);
-  const hides = input.reason === 'illegal' && !cleared && (await rateLimit(`report-hides:${event.id}:${phone}`, HIDES_PER_PHONE, DAY_S)).allowed;
+  const hides = input.reason === 'illegal' && !cleared && (await mayHide(event.id, phone));
   const report = await db.transaction(async (tx) => {
-    const [added] = await tx.insert(reports).values({ ...input, eventId: event.id, eventTitle: event.title, mediaItemId: mediaId, hidIt: hides }).returning();
+    // The photo before the event, like everything else that takes both. See media/room.ts.
+    const [item] = await tx.select({ id: mediaItems.id }).from(mediaItems).where(and(eq(mediaItems.id, mediaId), eq(mediaItems.isHidden, false))).for('no key update');
+    if (!item) return null;
+    const [added] = await tx.insert(reports).values({ ...input, email, eventId: event.id, eventTitle: event.title, mediaItemId: mediaId, hidIt: hides }).returning();
     if (hides) await tx.update(mediaItems).set({ isHidden: true }).where(eq(mediaItems.id, mediaId));
     return added!;
   });
+  if (!report) return null;
 
   const [host] = await db.select().from(users).where(eq(users.id, event.hostId)).limit(1);
-  if (host) await queueEmail(`report-host:${report.id}`, reportedEmail(host, event, report), event.id);
+  const isOneByOne = (await rateLimit(`report-emails:${event.id}`, EMAILS_PER_EVENT, DAY_S)).allowed;
+  const hour = Math.floor(Date.now() / (HOUR_S * 1000));
+  if (host) {
+    if (isOneByOne) await queueEmail(`report-host:${report.id}`, reportedEmail(host, event, report), event.id);
+    else await queueEmail(`report-host-more:${event.id}:${hour}`, moreReportsEmail(host, event), event.id);
+  }
   if (report.reason === 'illegal') {
-    if (BRAND.hasSupportEmail) await queueEmail(`report-owner:${report.id}`, ownerReportEmail(BRAND.supportEmail, event, report));
-    else console.error(`[reports] ${report.id} is about something illegal and needs you. Set NEXT_PUBLIC_SUPPORT_EMAIL to get this by email.`);
+    if (BRAND.hasSupportEmail) {
+      if (isOneByOne) await queueEmail(`report-owner:${report.id}`, ownerReportEmail(BRAND.supportEmail, event, report));
+      else await queueEmail(`report-owner-more:${event.id}:${hour}`, ownerMoreReportsEmail(BRAND.supportEmail, event));
+    } else {
+      console.error(`[reports] ${report.id} is about something illegal and needs you. Set NEXT_PUBLIC_SUPPORT_EMAIL to get this by email.`);
+    }
   }
   if (report.email) await queueEmail(`report-received:${report.id}`, reportReceivedEmail(report.email, report));
-  return true;
+  return { hidden: hides };
 }
 
 export type Outcome = 'removed' | 'kept';
@@ -97,16 +140,6 @@ export async function keepReported(eventId: string, mediaIds: string[]): Promise
     return settleReports(tx, [...new Set(open.map((report) => report.mediaId))], 'kept');
   });
   await tellReporters(keys);
-}
-
-/** Open reports about these photos, for the hosts. */
-export async function openReports(mediaIds: string[]): Promise<Map<string, ReportRow[]>> {
-  const found = new Map<string, ReportRow[]>();
-  if (mediaIds.length === 0) return found;
-  const db = await getDb();
-  const rows = await db.select().from(reports).where(and(inArray(reports.mediaItemId, mediaIds), isNull(reports.resolvedAt))).orderBy(desc(reports.createdAt));
-  for (const row of rows) found.set(row.mediaItemId!, [...(found.get(row.mediaItemId!) ?? []), row]);
-  return found;
 }
 
 /** Kept a year in case somebody asks what was done about it. */

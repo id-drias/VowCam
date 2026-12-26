@@ -1,28 +1,20 @@
-'use client';
-
-import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
-import { BUYER_COOKIE, BUYER_LOCALES, type BuyerLocale } from '@/i18n/buyer/locale';
+import { BUYER_LOCALES, type BuyerLocale } from '@/i18n/buyer/locale';
 import { LOCALE_NAMES } from '@/i18n/locales';
+import { chooseLocaleAction } from '@/server/auth/actions';
 
-function remember(locale: BuyerLocale): void {
-  document.cookie = `${BUYER_COOKIE}=${locale}; path=/; max-age=${365 * 24 * 60 * 60}; samesite=lax`;
-}
-
-/** Offers the other language, written in itself, so people can find theirs whatever is on screen now. */
+/**
+ * Offers the other language, written in itself, so people can find theirs whatever is on screen now. A form rather than a
+ * script, so that it also works while the page is still loading.
+ */
 export function BuyerLanguage({ locale }: { locale: BuyerLocale }) {
-  const router = useRouter();
-  const [isPending, startTransition] = useTransition();
-  const choose = (next: BuyerLocale) => {
-    remember(next);
-    startTransition(() => router.refresh());
-  };
   return (
     <div className="mb-3 flex justify-end">
       {BUYER_LOCALES.filter((other) => other !== locale).map((other) => (
-        <button key={other} type="button" lang={other} disabled={isPending} onClick={() => choose(other)} className="min-h-11 px-1 font-semibold text-blue underline underline-offset-2">
-          {LOCALE_NAMES[other]}
-        </button>
+        <form key={other} action={chooseLocaleAction.bind(null, other)}>
+          <button type="submit" lang={other} className="min-h-11 px-1 font-semibold text-blue underline underline-offset-2">
+            {LOCALE_NAMES[other]}
+          </button>
+        </form>
       ))}
     </div>
   );

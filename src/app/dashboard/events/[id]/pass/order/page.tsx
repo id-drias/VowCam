@@ -60,6 +60,7 @@ async function Order({ params, searchParams }: PageProps<'/dashboard/events/[id]
                 <li key={feature}>{feature}</li>
               ))}
             </ul>
+            {event.mode === 'disposable' && <p className="mt-3">{strings.passPage.photosOnly}</p>}
           </dd>
         </div>
         <div>

@@ -1,4 +1,5 @@
 import type { MediaKind } from './media-rules';
+import type { ReportReason } from './reports';
 
 /** One item as guests and the live screen see it. Links are signed and expire. */
 export interface MediaView {
@@ -54,9 +55,11 @@ export interface HostMediaView extends MediaView {
   isApproved: boolean;
   isHidden: boolean;
   hasClean: boolean;
+  /** Reports nobody has answered yet. Who sent them stays with us. */
+  reports: { reason: ReportReason; message: string | null }[];
 }
 
-export const HOST_FILTERS = ['all', 'pending', 'approved', 'featured', 'hidden'] as const;
+export const HOST_FILTERS = ['all', 'pending', 'approved', 'featured', 'hidden', 'reported'] as const;
 export type HostFilter = (typeof HOST_FILTERS)[number];
 
 export interface GuestSummary {

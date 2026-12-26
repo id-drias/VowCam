@@ -36,13 +36,13 @@ describe('the daily clean-up', () => {
     await db.update(mediaItems).set({ createdAt: daysAgo(1) }).where(eq(mediaItems.id, recent.body.mediaId));
     const [row] = await db.select().from(mediaItems).where(eq(mediaItems.id, lost.body.mediaId));
 
-    expect(await cleanUp()).toEqual({ abandonedUploads: 1 });
+    expect(await cleanUp()).toEqual({ abandonedUploads: 1, oldEvents: 0 });
     const left = await db.select().from(mediaItems).where(eq(mediaItems.eventId, event.id));
     expect(left.map((item) => item.status).sort()).toEqual(['pending', 'ready']);
     expect((await readEvent(event.id)).mediaCount).toBe(2);
     expect((await db.select().from(guestSessions).where(eq(guestSessions.eventId, event.id)))[0]!.shotsUsed).toBe(2);
     expect(await getStorage().head(row!.storageKey)).toBeNull();
-    expect(await cleanUp()).toEqual({ abandonedUploads: 0 });
+    expect(await cleanUp()).toEqual({ abandonedUploads: 0, oldEvents: 0 });
   });
 
   it('removes a file again that arrived after its photo was deleted', async () => {

@@ -49,7 +49,7 @@ export function DownloadAll({ eventId }: { eventId: string }) {
   return (
     <>
       <Button variant="primary" onClick={() => void open()}>
-        Download all originals
+        Download everything
       </Button>
       <dialog
         ref={dialog}
@@ -58,7 +58,7 @@ export function DownloadAll({ eventId }: { eventId: string }) {
         className="m-auto w-[min(32rem,calc(100vw-2.5rem))] border-2 border-ink bg-white p-7 text-ink backdrop:bg-ink/70"
       >
         <h2 id="download-title" className="font-display text-xl">
-          Download all originals
+          Download everything
         </h2>
         <div className="mt-3" aria-live="polite">
           {plan === 'loading' ? (

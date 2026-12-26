@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, notExists, sql, type SQL } from 'drizzle-orm';
 import { isRevealed } from '@/lib/event-rules';
 import { readableCode } from '@/lib/ids';
 import { PLANS } from '@/lib/plans';
@@ -112,6 +112,12 @@ async function sendStrangersAway(eventId: string): Promise<boolean> {
   return true;
 }
 
+/** Clips, voice notes and the camera roll, as far as the pass goes. When the photos develop stays as it is. */
+export async function allowClips(eventId: string): Promise<void> {
+  const db = await getDb();
+  await db.update(events).set({ mode: 'hybrid', updatedAt: new Date() }).where(eq(events.id, eventId));
+}
+
 /** Develops the photos right away. Only ever moves the reveal earlier. */
 export async function revealNow(eventId: string): Promise<void> {
   const db = await getDb();
@@ -122,14 +128,20 @@ export async function revealNow(eventId: string): Promise<void> {
     .where(and(eq(events.id, eventId), gt(events.revealAt, now)));
 }
 
-/** Removes the event, every guest and every stored file. Payments stay in the books. */
-export async function deleteEvent(event: EventRow): Promise<void> {
+/** Undoes a deletion that turned out not to be due. */
+class NotDue extends Error {}
+
+/**
+ * Removes the event, every guest and every stored file. Payments stay in the books. With `onlyIf`, a condition on the
+ * event as it is at the very last moment: if it does not hold any more, everything stays. Returns whether it is gone.
+ */
+export async function deleteEvent(event: EventRow, onlyIf?: SQL): Promise<boolean> {
   // Nobody should pay for an event that is gone. If Stripe does not answer, a late payment is still recorded and reported.
   await closeCheckouts(event.id).catch((error) => console.error('[events] could not close open checkouts', error));
 
   const db = await getDb();
   // Rows first: a failed file removal leaves orphans to clean up, never a gallery of broken photos.
-  const { keys, answers } = await db.transaction(async (tx) => {
+  const removal = db.transaction(async (tx) => {
     const reported = await tx
       .select({ id: mediaItems.id })
       .from(mediaItems)
@@ -147,9 +159,16 @@ export async function deleteEvent(event: EventRow): Promise<void> {
       .update(payments)
       .set({ usedAt: sql`(select ${events.lastFileAt} from ${events} where ${events.id} = ${event.id} and ${events.lastFileAt} > ${payments.paidAt})` })
       .where(eq(payments.eventId, event.id));
-    await tx.delete(events).where(eq(events.id, event.id));
+    const gone = await tx.delete(events).where(and(eq(events.id, event.id), onlyIf)).returning({ id: events.id });
+    if (onlyIf && gone.length === 0) throw new NotDue();
     return { keys: await noteDropped(tx, [...files, ...booked], [event.coverKey]), answers };
   });
-  await removeFiles(keys);
-  await tellReporters(answers);
+  const removed = await removal.catch((error: unknown) => {
+    if (error instanceof NotDue) return null;
+    throw error;
+  });
+  if (!removed) return false;
+  await removeFiles(removed.keys);
+  await tellReporters(removed.answers);
+  return true;
 }

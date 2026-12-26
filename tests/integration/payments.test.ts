@@ -66,6 +66,28 @@ describe('passes follow the orders', () => {
   });
 });
 
+describe('unfiltered copies', () => {
+  it('are switched on by the pass that sells them, once, and off when it goes', async () => {
+    const event = await seedEvent();
+    const db = await getDb();
+    const kept = async () => (await readEvent(event.id)).keepOriginals;
+    await order(event.id, event.hostId, 'free', 'standard', 'cs_copies_1');
+    await markPaid('cs_copies_1', 'pi_copies_1');
+    expect(await kept()).toBe(false);
+    await order(event.id, event.hostId, 'standard', 'pro', 'cs_copies_2');
+    await markPaid('cs_copies_2', 'pi_copies_2');
+    expect(await kept()).toBe(true);
+    // The host does not want them. Another order for the same pass changes nothing about that.
+    await db.update(events).set({ keepOriginals: false }).where(eq(events.id, event.id));
+    await order(event.id, event.hostId, 'standard', 'pro', 'cs_copies_3');
+    await markPaid('cs_copies_3', 'pi_copies_3');
+    expect(await kept()).toBe(false);
+    await db.update(events).set({ keepOriginals: true }).where(eq(events.id, event.id));
+    for (const id of ['pi_copies_2', 'pi_copies_3']) await markRefunded(id);
+    expect(await kept()).toBe(false);
+  });
+});
+
 describe('test checkout', () => {
   it('records an order at the upgrade price and unlocks it once', async () => {
     const event = await seedEvent({ tier: 'standard' });

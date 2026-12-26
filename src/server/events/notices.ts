@@ -33,13 +33,16 @@ export const tellFull = (event: EventRow, code: GuestErrorCode | EventFull) =>
     if (host) await queueEmail(`full:${code}:${event.tier}:${event.id}`, fullEmail(host, event, code), event.id);
   });
 
+/** Cheap to ask: only what the event itself says. */
+export const isFilmNews = (event: EventRow, now = new Date()): boolean => event.revealAt !== null && event.readyToldAt === null && event.mediaCount > 0 && isRevealed(event, now);
+
 /**
  * The photos have developed. Called whenever a guest looks, so the email goes out within moments, and by the clean-up
  * for events nobody looked at. `readyToldAt` keeps it to one, and to one lookup.
  */
 export const tellDeveloped = (event: EventRow, now = new Date()) =>
   quietly('could not tell the host that the photos have developed', async () => {
-    if (!event.revealAt || event.readyToldAt || event.mediaCount === 0 || !isRevealed(event, now)) return;
+    if (!event.revealAt || !isFilmNews(event, now)) return;
     const [host, stats] = await Promise.all([hostOf(event), getEventStats(event.id)]);
     const arrived = stats.photos + stats.videos + stats.audio;
     if (!host || arrived === 0) return;

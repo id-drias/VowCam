@@ -23,9 +23,12 @@ interface HostTileProps {
   onToggle: (range: boolean) => void;
   onFlag: (flags: MediaFlags) => void;
   onBroken: () => void;
+  /** Why it was reported, or empty. */
+  reported: string;
+  onKeep: () => void;
 }
 
-export function HostTile({ item, name, description, isSelected, isSelecting, player, onOpen, onToggle, onFlag, onBroken }: HostTileProps) {
+export function HostTile({ item, name, description, isSelected, isSelecting, player, onOpen, onToggle, onFlag, onBroken, reported, onKeep }: HostTileProps) {
   const needsReview = !item.isApproved && !item.isHidden;
   return (
     <div>
@@ -82,7 +85,20 @@ export function HostTile({ item, name, description, isSelected, isSelecting, pla
         </button>
       </div>
 
-      {needsReview ? (
+      {reported && (
+        <div className="mt-2">
+          <p className="text-sm font-semibold text-red">{reported}</p>
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            <button type="button" onClick={onKeep} className="min-h-11 rounded-card border-2 border-ink font-semibold hover:bg-tint">
+              Keep
+            </button>
+            <button type="button" onClick={() => onFlag({ isHidden: true })} className="min-h-11 rounded-card border-2 border-ink font-semibold hover:bg-tint">
+              Hide
+            </button>
+          </div>
+        </div>
+      )}
+      {needsReview && !reported ? (
         <div className="mt-2 grid grid-cols-2 gap-1.5">
           <button type="button" onClick={() => onFlag({ isApproved: true })} className="min-h-11 rounded-card bg-amber font-semibold on-amber hover:bg-amber-dark">
             Approve

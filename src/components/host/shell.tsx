@@ -4,6 +4,7 @@ import { preloadHostFont } from '@/components/brand/host-font';
 import { Logo } from '@/components/brand/logo';
 import { buttonClass } from '@/components/ui/button';
 import { buyerStrings } from '@/i18n/buyer';
+import { BRAND } from '@/lib/brand';
 import { getHost } from '@/server/auth/session';
 import { getBuyerLocale } from '@/server/buyer-locale';
 import { signOutAction } from '@/server/events/actions';
@@ -42,6 +43,7 @@ async function FooterLinks() {
   const links = [
     { href: '/dashboard/orders', label: yourOrders },
     { href: '/dashboard/orders', label: footer.withdraw },
+    { href: '/dashboard/account', label: footer.account },
     { href: '/terms', label: footer.terms },
     { href: '/privacy', label: footer.privacy },
   ];
@@ -52,6 +54,9 @@ async function FooterLinks() {
           {label}
         </Link>
       ))}
+      <a href={`mailto:${BRAND.supportEmail}`} className="inline-flex min-h-11 items-center hover:underline">
+        {footer.help}
+      </a>
     </nav>
   );
 }
@@ -62,7 +67,9 @@ async function Account() {
   if (!host) return null;
   return (
     <>
-      <span className="hidden max-w-60 truncate text-sm text-ink-soft md:block">{host.email}</span>
+      <Link href="/dashboard/account" className="hidden min-h-11 max-w-60 items-center text-sm text-ink-soft hover:underline md:flex">
+        <span className="truncate">{host.email}</span>
+      </Link>
       <form action={signOutAction}>
         <button type="submit" className="min-h-11 rounded-card px-2 text-sm font-semibold hover:underline">
           Sign out

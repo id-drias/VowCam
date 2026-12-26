@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tellFull } from '@/server/events/notices';
 import { getEventBySlug } from '@/server/events/queries';
 import { findGuest, guestCookieName, keyRefused, tryKey } from '@/server/guest/access';
 import { joinEvent, renameGuest } from '@/server/guest/join';
@@ -42,7 +43,10 @@ export async function POST(request: Request, context: RouteContext<'/api/e/[slug
   if (!joins.allowed) return guestError('too_many_requests', {}, { 'Retry-After': String(joins.retryAfterSeconds) });
 
   const result = await joinEvent(event, displayName, body.data.capturedAt ? new Date(body.data.capturedAt) : null);
-  if (!result.ok) return guestError(result.code);
+  if (!result.ok) {
+    await tellFull(event, result.code);
+    return guestError(result.code);
+  }
   return withCookie(event.id, result.token, { guest: toGuestView(result.guest), token: result.token });
 }
 

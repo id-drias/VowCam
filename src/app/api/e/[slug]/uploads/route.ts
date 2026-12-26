@@ -1,3 +1,4 @@
+import { tellFull } from '@/server/events/notices';
 import { enterAsGuest } from '@/server/guest/access';
 import { reserveUpload, uploadRequestSchema } from '@/server/guest/uploads';
 import { guestError, guestJson } from '@/server/http/responses';
@@ -15,7 +16,10 @@ export async function POST(request: Request, context: RouteContext<'/api/e/[slug
   if (!body.success) return guestError('invalid_request');
 
   const result = await reserveUpload(access.event, access.guest, body.data);
-  if (!result.ok) return guestError(result.code);
+  if (!result.ok) {
+    await tellFull(access.event, result.code);
+    return guestError(result.code);
+  }
   return guestJson({
     mediaId: result.mediaId,
     done: result.done,

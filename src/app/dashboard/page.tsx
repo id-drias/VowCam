@@ -5,6 +5,7 @@ import { CameraFront } from '@/components/brand/camera-front';
 import { buttonClass } from '@/components/ui/button';
 import { textOn } from '@/lib/color';
 import { eventStatus } from '@/lib/event-status';
+import { limitsNear, type Limit } from '@/lib/limits';
 import { formatEventDate } from '@/lib/time';
 import { requireHost } from '@/server/auth/session';
 import type { EventRow } from '@/server/db/schema';
@@ -40,6 +41,7 @@ async function EventList() {
 /** One event as a photo-lab envelope: sleeve colour, names, and a stub with the running totals. */
 function Envelope({ event, now }: { event: EventRow; now: Date }) {
   const status = eventStatus(event, now);
+  const limits = limitsNear(event);
   return (
     <Link
       href={`/dashboard/events/${event.id}`}
@@ -71,6 +73,7 @@ function Envelope({ event, now }: { event: EventRow; now: Date }) {
           />
           {status.label}
         </p>
+        {limits.length > 0 && <p className="mt-1 font-semibold">{fullness(limits)}</p>}
       </div>
       <div className="relative flex items-center">
         <span aria-hidden="true" className="perforation perforation-y absolute inset-y-0 start-0 hidden text-ink sm:block" />
@@ -88,6 +91,12 @@ function Envelope({ event, now }: { event: EventRow; now: Date }) {
       </div>
     </Link>
   );
+}
+
+function fullness(limits: Limit[]): string {
+  const full = limits.filter((limit) => limit.isFull);
+  if (full.length === 0) return 'Almost full';
+  return full.every((limit) => limit.kind === 'guests') ? 'Full: nobody new can add photos' : 'Full: new photos have to wait';
 }
 
 function EmptyState() {

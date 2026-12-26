@@ -17,6 +17,7 @@ import { linkFor } from '@/lib/slug';
 import { addDays, formatReveal, zonedToInstant } from '@/lib/time';
 import type { EventFormState } from '@/server/events/input';
 import { FormSection, Legend, TickOption } from './options';
+import { TimeZoneField } from './time-zone-field';
 
 export interface EventFormValues {
   title: string;
@@ -115,7 +116,6 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
 
   return (
     <form ref={form} action={submit} noValidate className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
-      <input type="hidden" name="timezone" value={timezone} />
       {pass && <input type="hidden" name="pass" value={pass} />}
       {locale && <input type="hidden" name="lang" value={locale} />}
 
@@ -164,6 +164,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
               {...errorProps('eventDate')}
             />
           </Field>
+          <TimeZoneField value={timezone} onChange={(zone) => set('timezone', zone)} error={errors.timezone} />
           <Field
             label="Guest link"
             htmlFor="slug"

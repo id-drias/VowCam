@@ -17,10 +17,19 @@ export async function POST(request: Request, context: RouteContext<'/api/e/[slug
   const body = reportSchema.safeParse(await request.json().catch(() => null));
   if (!body.success || !isUuid(mediaId)) return guestError('invalid_request');
 
-  const phone = guest?.id ?? clientNetwork(request.headers);
-  for (const [what, limit] of [[`report:${event.id}:${phone}`, 10], [`report-event:${event.id}`, 60]] as const) {
+  const network = clientNetwork(request.headers);
+  // Joining again is free, so a phone only counts as one of its own once it has sent something.
+  const phone = guest?.hasPlace ? guest.id : network;
+  const limits = [
+    // Everyone who only looks shares the address of the venue, and the second limit.
+    [`report:${event.id}:${phone}`, guest?.hasPlace ? 10 : 30],
+    [`report-from:${event.id}:${network}`, 30],
+    [`report-event:${event.id}`, 100],
+  ] as const;
+  for (const [what, limit] of limits) {
     const { allowed, retryAfterSeconds } = await rateLimit(what, limit, HOUR_S);
     if (!allowed) return guestError('too_many_requests', {}, { 'Retry-After': String(retryAfterSeconds) });
   }
-  return (await reportMedia(event, mediaId, body.data, phone)) ? guestJson({ ok: true }) : guestError('not_found');
+  const result = await reportMedia(event, mediaId, body.data, { phone, network });
+  return result ? guestJson(result) : guestError('not_found');
 }

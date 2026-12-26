@@ -3,8 +3,10 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { SignInForm } from '@/components/site/sign-in-form';
 import { TicketPage } from '@/components/site/ticket';
+import { buyerStrings } from '@/i18n/buyer';
 import { safePath } from '@/lib/safe-path';
 import { getHost } from '@/server/auth/session';
+import { getBuyerLocale } from '@/server/buyer-locale';
 import { devMailboxEnabled } from '@/server/email/dev-mailbox';
 import { config } from '@/server/env';
 
@@ -26,17 +28,25 @@ export default function SignInPage({ searchParams }: PageProps<'/sign-in'>) {
 }
 
 async function SignIn({ searchParams }: Pick<PageProps<'/sign-in'>, 'searchParams'>) {
-  const { next, error } = await searchParams;
+  const { next, error, deleted } = await searchParams;
   const destination = safePath(typeof next === 'string' ? next : null);
   if (await getHost()) redirect(destination);
+  const { accountPage } = buyerStrings(await getBuyerLocale());
   return (
-    <SignInForm
+    <>
+      {deleted === '1' && (
+        <p role="status" className="mb-6 bg-tint px-5 py-4 font-semibold">
+          {accountPage.done}
+        </p>
+      )}
+      <SignInForm
       // Somewhere else to go means another link: "Check your email" would be about the old one.
       key={destination}
       next={destination}
       google={config().google !== null}
       showLink={devMailboxEnabled()}
       initialError={typeof error === 'string' ? (ERRORS[error] ?? 'Sign-in did not finish. Try again.') : undefined}
-    />
+      />
+    </>
   );
 }

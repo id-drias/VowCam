@@ -25,6 +25,9 @@ export function allowedKinds(event: Pick<EventRules, 'mode' | 'tier'>): readonly
   return PLANS[event.tier].mediaKinds;
 }
 
+/** Clips and voice notes the pass has paid for, but the camera mode leaves out. */
+export const leftOut = (event: Pick<EventRules, 'mode' | 'tier'>): readonly MediaKind[] => PLANS[event.tier].mediaKinds.filter((kind) => !allowedKinds(event).includes(kind));
+
 export function allowsCameraRoll(event: Pick<EventRules, 'mode'>): boolean {
   return event.mode === 'hybrid';
 }

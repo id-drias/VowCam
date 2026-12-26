@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { PAPERS, SIGN_STYLES, SIGN_TEXT_LIMITS } from '@/lib/signs';
 import { getAppUrl } from '@/server/app-url';
-import { enterAsHost } from '@/server/http/host-api';
+import { enterAsHost, tooMany } from '@/server/http/host-api';
 import { safeFileName } from '@/server/media/names';
 import { drawQrOnly, drawSign } from '@/server/print';
 import { contentDisposition } from '@/server/storage/disposition';
@@ -27,6 +27,8 @@ export async function GET(request: Request, context: RouteContext<'/api/host/eve
   const access = await enterAsHost((await context.params).id);
   if (access.denied) return access.denied;
   const { event } = access;
+  const refused = await tooMany(`print:${event.id}`, 240, 60);
+  if (refused) return refused;
   const query = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!query.success) return Response.json({ error: 'invalid_request' }, { status: 400 });
 

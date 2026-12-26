@@ -136,6 +136,21 @@ export function reportedEmail({ email, locale }: Host, event: EventRow, report: 
   );
 }
 
+/** A lot of reports at once. One email an hour says so, and the dashboard shows them all. */
+export function moreReportsEmail({ email, locale }: Host, event: EventRow): EmailMessage {
+  const words = wordsFor(locale).reported;
+  return write(email, words.moreSubject(event.title), [words.more(event.title), words.decide(eventPage(event, '/gallery?filter=reported')), wordsFor(locale).help], locale);
+}
+
+export function ownerMoreReportsEmail(to: string, event: EventRow): EmailMessage {
+  return write(
+    to,
+    `More reports of illegal content in “${event.title}”, please act`,
+    ['This event gets a lot of reports. Only a few photos are hidden without anybody looking, so some of these may still be visible.', 'npm run report -- list'],
+    'en',
+  );
+}
+
 /** For the owner of the business, in English. Illegal content is ours to act on too, once we know of it. */
 export function ownerReportEmail(to: string, event: EventRow, report: ReportRow): EmailMessage {
   const number = reportNumber(report.id);
@@ -158,11 +173,12 @@ export function ownerReportEmail(to: string, event: EventRow, report: ReportRow)
   );
 }
 
+/** Never with the title of the event: hosts choose that, and nobody has checked whose address this is. */
 const reporterWords = (report: ReportRow) => GUEST_STRINGS[report.locale].reportEmails;
 
 export function reportReceivedEmail(to: string, report: ReportRow): EmailMessage {
   const words = reporterWords(report);
-  return write(to, words.receivedSubject(reportNumber(report.id)), [words.received(report.eventTitle), report.hidIt && words.hidden, BRAND.name], report.locale);
+  return write(to, words.receivedSubject(reportNumber(report.id)), [words.received, report.hidIt && words.hidden, BRAND.name], report.locale);
 }
 
 export function reportOutcomeEmail(to: string, report: ReportRow): EmailMessage {
@@ -171,7 +187,7 @@ export function reportOutcomeEmail(to: string, report: ReportRow): EmailMessage 
   return write(
     to,
     words.outcomeSubject(reportNumber(report.id)),
-    [removed ? words.removed(report.eventTitle) : words.kept(report.eventTitle), !removed && words.disagree(BRAND.supportEmail), BRAND.name],
+    [removed ? words.removed : words.kept, !removed && words.disagree(BRAND.supportEmail), BRAND.name],
     report.locale,
   );
 }

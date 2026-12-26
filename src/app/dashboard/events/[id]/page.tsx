@@ -4,16 +4,18 @@ import { Button, buttonClass } from '@/components/ui/button';
 import { ConfirmButton } from '@/components/ui/confirm-button';
 import { CopyButton } from '@/components/ui/copy-button';
 import { QrCode } from '@/components/ui/qr-code';
-import { isRevealed } from '@/lib/event-rules';
+import { Limits } from '@/components/host/limits';
+import { isRevealed, leftOut } from '@/lib/event-rules';
 import { displayUrl, guestUrl } from '@/lib/guest-url';
-import { formatBytes } from '@/lib/bytes';
-import { gigabytes, isUpgrade, PLANS } from '@/lib/plans';
+import { formatDay } from '@/lib/orders';
+import { PLANS } from '@/lib/plans';
 import { formatReveal } from '@/lib/time';
 import { getAppUrl } from '@/server/app-url';
 import type { EventRow } from '@/server/db/schema';
-import { changeGuestCodeAction, revealNowAction, setEventActiveAction } from '@/server/events/actions';
+import { allowClipsAction, changeGuestCodeAction, revealNowAction, setEventActiveAction } from '@/server/events/actions';
 import { loadHostEvent } from '@/server/events/load';
 import { getEventStats } from '@/server/events/queries';
+import { deletedOn } from '@/server/events/retention';
 
 export default function EventOverviewPage({ params, searchParams }: PageProps<'/dashboard/events/[id]'>) {
   return (
@@ -26,7 +28,7 @@ export default function EventOverviewPage({ params, searchParams }: PageProps<'/
 async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[id]'>) {
   const { event } = await loadHostEvent((await params).id);
   const isNew = (await searchParams).new === '1';
-  const [stats, appUrl] = await Promise.all([getEventStats(event.id), getAppUrl()]);
+  const [stats, appUrl, goes] = await Promise.all([getEventStats(event.id), getAppUrl(), deletedOn(event)]);
   const link = guestUrl(appUrl, event);
   const plan = PLANS[event.tier];
 
@@ -34,6 +36,14 @@ async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[
     <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[1fr_20rem]">
       <div>
         {isNew && <NextSteps event={event} link={link} />}
+        {stats.reported > 0 && (
+          <p role="status" className="on-amber mb-6 bg-amber px-6 py-4">
+            <strong>{stats.reported === 1 ? 'Somebody reported a file.' : `${stats.reported} files were reported.`}</strong> Please look soon.{' '}
+            <Link href={`/dashboard/events/${event.id}/gallery?filter=reported`} className="font-semibold underline underline-offset-2">
+              {stats.reported === 1 ? 'Look at it' : 'Look at them'}
+            </Link>
+          </p>
+        )}
 
         <dl className="grid grid-cols-2 border-2 border-ink sm:grid-cols-4">
           <Total label="Guests" value={event.guestCount} limit={plan.maxGuests} />
@@ -49,9 +59,14 @@ async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[
             </Link>
           </p>
         )}
-        <Storage event={event} />
+        <Limits event={event} />
+        <p className="mt-3 text-sm text-ink-soft">
+          Online until {formatDay(goes, 'en', 'UTC')}. Then the event is deleted, and we email you before that.
+        </p>
 
         <Reveal event={event} />
+
+        <ClipsOff event={event} />
 
         <section className="mt-10 border-t-2 border-ink pt-7">
           <h2 className="font-display text-xl">Live screen</h2>
@@ -126,35 +141,31 @@ async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[
   );
 }
 
-/** Quiet until there is something to do about it. */
-function Storage({ event }: { event: EventRow }) {
-  const plan = PLANS[event.tier];
-  const share = event.storageBytes / plan.maxStorageBytes;
-  if (share < 0.8) {
-    return (
-      <p className="mt-3 text-sm text-ink-soft">
-        {formatBytes(event.storageBytes)} of {gigabytes(plan.maxStorageBytes)} of storage used
-      </p>
-    );
-  }
+/** The pass has them, but Disposable Mode takes photos only. Some couples want just that, so this only offers. */
+function ClipsOff({ event }: { event: EventRow }) {
+  const missing = leftOut(event);
+  if (missing.length === 0) return null;
+  const what = missing.includes('AUDIO') ? 'Clips and voice notes' : 'Video clips';
   return (
-    <div role="status" className="on-amber mt-5 bg-amber px-6 py-4">
-      <p className="font-semibold">
-        {share >= 0.99 ? 'Storage is full.' : 'Storage is almost full.'} {formatBytes(event.storageBytes)} of {gigabytes(plan.maxStorageBytes)} used.
-      </p>
-      <p className="mt-1">
-        New photos wait on your guests’ phones until there is room. Download the ZIP and delete what you do not need
-        {isUpgrade(event.tier, 'pro') ? (
-          <>
-            , or{' '}
-            <Link href={`/dashboard/events/${event.id}/pass`} className="font-semibold underline underline-offset-2">
-              choose a bigger pass
-            </Link>
-          </>
-        ) : null}
-        .
-      </p>
-    </div>
+    <section className="mt-10 border-t-2 border-ink pt-7">
+      <h2 className="font-display text-xl">{what} are off</h2>
+      <p className="mt-2 max-w-xl">Your pass includes them, but in Disposable Mode guests take photos only.</p>
+      <ConfirmButton
+        variant="outline"
+        className="mt-5"
+        action={allowClipsAction.bind(null, event.id)}
+        question={`Turn on ${what.toLowerCase()}?`}
+        detail={
+          <p>
+            This switches your event to Open Hub Mode, so guests can also add pictures from their camera roll.
+            {event.revealAt && ' The time your photos develop stays the same.'}
+          </p>
+        }
+        confirmLabel="Turn on"
+      >
+        Turn on {what.toLowerCase()}
+      </ConfirmButton>
+    </section>
   );
 }
 

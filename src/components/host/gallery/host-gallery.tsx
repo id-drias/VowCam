@@ -14,8 +14,9 @@ import { Button, buttonClass } from '@/components/ui/button';
 import { ConfirmButton } from '@/components/ui/confirm-button';
 import { inputClass } from '@/components/ui/field';
 import type { MediaKind } from '@/lib/media-rules';
+import type { ReportReason } from '@/lib/reports';
 import type { FirstHostPage, HostFilter, HostGalleryPage, HostMediaView } from '@/lib/media-view';
-import { deleteMediaAction, flagMediaAction, setGuestBlockedAction } from '@/server/media/actions';
+import { deleteMediaAction, flagMediaAction, keepReportedAction, setGuestBlockedAction } from '@/server/media/actions';
 import type { MediaFlags } from '@/server/media/mutations';
 import { HostTile } from './host-tile';
 
@@ -25,6 +26,7 @@ const FILTERS: { id: HostFilter; label: string }[] = [
   { id: 'approved', label: 'Approved' },
   { id: 'featured', label: 'Favourites' },
   { id: 'hidden', label: 'Hidden' },
+  { id: 'reported', label: 'Reported' },
 ];
 const KINDS: { value: MediaKind; label: string }[] = [
   { value: 'PHOTO', label: 'Photos' },
@@ -37,6 +39,7 @@ const EMPTY: Record<HostFilter, string> = {
   approved: 'You have not approved anything yet.',
   featured: 'No favourites yet. Tap the star on a photo and it goes to the top of the gallery.',
   hidden: 'Nothing is hidden.',
+  reported: 'Nothing is reported.',
 };
 const VIEWER_LABELS = {
   close: 'Close',
@@ -54,7 +57,21 @@ const belongs: Record<HostFilter, (item: HostMediaView) => boolean> = {
   featured: (item) => !item.isHidden && item.isFeatured,
   // Blocked guests' pictures sit here without being hidden themselves.
   hidden: () => true,
+  // Hiding, showing or keeping one answers the report.
+  reported: (item) => item.reports.length > 0,
 };
+
+const isUrgent = (filter: HostFilter) => filter === 'pending' || filter === 'reported';
+
+const REASONS: Record<ReportReason, string> = {
+  me: 'Somebody in it does not want to be',
+  illegal: 'Somebody says it is illegal or intimate',
+  other: 'Somebody reported it',
+};
+const reported = (item: HostMediaView) => item.reports.map(({ reason, message }) => `${REASONS[reason]}${message ? `: “${message}”` : ''}`).join('. ');
+
+/** A report may have hidden it already. "Hide" then says that it stays that way. */
+const hidesNext = (item: HostMediaView) => item.reports.length > 0 || !item.isHidden;
 
 const guestName = (name: string | null) => name ?? 'A guest';
 
@@ -62,11 +79,12 @@ interface HostGalleryProps {
   eventId: string;
   timezone: string;
   requireModeration: boolean;
+  startWith?: HostFilter;
 }
 
 /** Every file from every guest, with what a host needs on the night: approve, hide, star, delete. */
-export function HostGallery({ eventId, timezone, requireModeration }: HostGalleryProps) {
-  const [filter, setFilter] = useState<HostFilter>('all');
+export function HostGallery({ eventId, timezone, requireModeration, startWith = 'all' }: HostGalleryProps) {
+  const [filter, setFilter] = useState<HostFilter>(startWith);
   const [kind, setKind] = useState<MediaKind | ''>('');
   const [guestId, setGuestId] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -110,10 +128,23 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
 
   function flag(targets: HostMediaView[], flags: MediaFlags) {
     const ids = targets.map((item) => item.id);
-    moveViewerPast(ids, (item) => belongs[filter]({ ...item, ...flags }));
+    const after = (item: HostMediaView) => ({ ...item, ...flags, reports: flags.isHidden === undefined ? item.reports : [] });
+    moveViewerPast(ids, (item) => belongs[filter](after(item)));
     save(
-      (current) => current.map((item) => (ids.includes(item.id) ? { ...item, ...flags } : item)).filter(belongs[filter]),
+      (current) => current.map((item) => (ids.includes(item.id) ? after(item) : item)).filter(belongs[filter]),
       () => flagMediaAction(eventId, ids, flags),
+    );
+    selection.clear();
+  }
+
+  /** Nothing wrong with these. One that only the report had hidden comes back. */
+  function keep(targets: HostMediaView[]) {
+    const ids = targets.map((item) => item.id);
+    const after = (item: HostMediaView) => ({ ...item, reports: [] });
+    moveViewerPast(ids, (item) => belongs[filter](after(item)));
+    save(
+      (current) => current.map((item) => (ids.includes(item.id) ? after(item) : item)).filter(belongs[filter]),
+      () => keepReportedAction(eventId, ids),
     );
     selection.clear();
   }
@@ -149,7 +180,10 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
       <div className="z-20 -mx-5 border-b-2 border-ink bg-cream px-5 py-3 sm:sticky sm:top-0 sm:mx-0 sm:px-0">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="-mx-1 flex flex-wrap gap-1" role="group" aria-label="Status">
-            {FILTERS.filter(({ id }) => id !== 'approved' || requireModeration || (counts?.pending ?? 0) > 0).map(({ id, label }) => (
+            {FILTERS.filter(({ id }) => {
+              if (id === 'approved') return requireModeration || (counts?.pending ?? 0) > 0;
+              return id !== 'reported' || filter === 'reported' || (counts?.reported ?? 0) > 0;
+            }).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
@@ -162,8 +196,8 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
                   <span
                     className={clsx(
                       'ms-1 tabular-nums',
-                      id === 'pending' && 'rounded-full bg-amber px-2 py-0.5 text-sm text-ink',
-                      id !== 'pending' && (filter === id ? 'font-normal text-tint-2' : 'font-normal text-ink-soft'),
+                      isUrgent(id) && 'rounded-full bg-amber px-2 py-0.5 text-sm text-ink',
+                      !isUrgent(id) && (filter === id ? 'font-normal text-tint-2' : 'font-normal text-ink-soft'),
                     )}
                   >
                     {counts[id]}
@@ -285,6 +319,8 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
                 onToggle={(range) => selection.toggle(item.id, { range })}
                 onFlag={(flags) => flag([item], flags)}
                 onBroken={pages.renewLinks}
+                reported={reported(item)}
+                onKeep={() => keep([item])}
               />
             </li>
           ))}
@@ -298,6 +334,7 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
             <p className="me-2 min-w-24 font-semibold" aria-live="polite">
               {selected.length} selected
             </p>
+            {selected.some((item) => item.reports.length > 0) && <Button onClick={() => keep(selected)}>Keep</Button>}
             {selected.some((item) => !item.isApproved) && (
               <Button onClick={() => flag(selected, { isApproved: true, isHidden: false })}>Approve</Button>
             )}
@@ -326,15 +363,21 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
           onMove={setOpenId}
           onClose={() => setOpenId(null)}
           onNearEnd={pages.loadMore}
-          describe={describe}
+          describe={(item) => (item.reports.length > 0 ? `${reported(item)}. ${describe(item)}` : describe(item))}
           labels={VIEWER_LABELS}
           onKey={(key, item) => {
             if (key === 'a' && !item.isApproved) flag([item], { isApproved: true });
             if (key === 's') flag([item], { isFeatured: !item.isFeatured });
-            if (key === 'h') flag([item], { isHidden: !item.isHidden });
+            if (key === 'k' && item.reports.length > 0) keep([item]);
+            if (key === 'h') flag([item], { isHidden: hidesNext(item) });
           }}
           actions={(item) => (
             <>
+              {item.reports.length > 0 && (
+                <ViewerButton shortcut="K" onClick={() => keep([item])} isMain>
+                  Keep
+                </ViewerButton>
+              )}
               {!item.isApproved && (
                 <ViewerButton shortcut="A" onClick={() => flag([item], { isApproved: true, isHidden: false })} isMain>
                   Approve
@@ -343,8 +386,8 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
               <ViewerButton shortcut="S" onClick={() => flag([item], { isFeatured: !item.isFeatured })}>
                 {item.isFeatured ? 'Remove star' : 'Star'}
               </ViewerButton>
-              <ViewerButton shortcut="H" onClick={() => flag([item], { isHidden: !item.isHidden })}>
-                {item.isHidden ? 'Show again' : 'Hide'}
+              <ViewerButton shortcut="H" onClick={() => flag([item], { isHidden: hidesNext(item) })}>
+                {hidesNext(item) ? 'Hide' : 'Show again'}
               </ViewerButton>
               <DeleteButton count={1} onDelete={() => remove([item])} />
               <SaveButton item={item} label="Download" readyLabel="Ready. Tap to save" />

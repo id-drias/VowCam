@@ -9,16 +9,18 @@ import { loadHostEvent } from '@/server/events/load';
 
 export const metadata: Metadata = { title: 'Photos' };
 
-export default function HostGalleryPage({ params }: PageProps<'/dashboard/events/[id]/gallery'>) {
+export default function HostGalleryPage({ params, searchParams }: PageProps<'/dashboard/events/[id]/gallery'>) {
   return (
     <Suspense fallback={<div className="h-[60vh] bg-tint" />}>
-      <Photos params={params} />
+      <Photos params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Photos({ params }: Pick<PageProps<'/dashboard/events/[id]/gallery'>, 'params'>) {
+async function Photos({ params, searchParams }: PageProps<'/dashboard/events/[id]/gallery'>) {
   const { event } = await loadHostEvent((await params).id);
+  // Emails and the Overview page link straight to what was reported.
+  const isReported = (await searchParams).filter === 'reported';
   const gallery = (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -29,11 +31,11 @@ async function Photos({ params }: Pick<PageProps<'/dashboard/events/[id]/gallery
         </p>
         <DownloadAll eventId={event.id} />
       </div>
-      <HostGallery eventId={event.id} timezone={event.timezone} requireModeration={event.requireModeration} />
+      <HostGallery eventId={event.id} timezone={event.timezone} requireModeration={event.requireModeration} startWith={isReported ? 'reported' : 'all'} />
     </>
   );
   // Approving photos means looking at them, so there is no surprise to keep.
-  if (!event.revealAt || isRevealed(event) || event.requireModeration || event.mediaCount === 0) return gallery;
+  if (!event.revealAt || isRevealed(event) || event.requireModeration || event.mediaCount === 0 || isReported) return gallery;
   return (
     <Surprise eventId={event.id} count={event.mediaCount} when={formatReveal(event.revealAt, event.timezone)}>
       {gallery}

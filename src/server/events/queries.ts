@@ -3,7 +3,7 @@ import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { getDb, schema } from '@/server/db';
 import type { EventRow } from '@/server/db/schema';
 
-const { events, mediaItems } = schema;
+const { events, mediaItems, reports } = schema;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string) => UUID.test(value);
@@ -36,6 +36,8 @@ export interface EventStats {
   videos: number;
   audio: number;
   pendingReview: number;
+  /** Files with a report nobody has answered. */
+  reported: number;
   bytes: number;
 }
 
@@ -48,10 +50,11 @@ export async function getEventStats(eventId: string): Promise<EventStats> {
       videos: only(sql`${mediaItems.type} = 'VIDEO'`),
       audio: only(sql`${mediaItems.type} = 'AUDIO'`),
       pendingReview: only(sql`not ${mediaItems.isApproved} and not ${mediaItems.isHidden}`),
+      reported: only(sql`exists (select 1 from ${reports} where ${reports.mediaItemId} = ${mediaItems.id} and ${reports.resolvedAt} is null)`),
       bytes: sql<number>`coalesce(sum(${mediaItems.sizeBytes}), 0)`.mapWith(Number),
       total: count(),
     })
     .from(mediaItems)
     .where(and(eq(mediaItems.eventId, eventId), eq(mediaItems.status, 'ready')));
-  return row ?? { photos: 0, videos: 0, audio: 0, pendingReview: 0, bytes: 0 };
+  return row ?? { photos: 0, videos: 0, audio: 0, pendingReview: 0, reported: 0, bytes: 0 };
 }

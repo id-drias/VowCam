@@ -90,8 +90,20 @@ export interface WithdrawalStatement {
  */
 export async function withdraw(orderId: string, hostId: string, statement: WithdrawalStatement): Promise<boolean> {
   const order = await getOrder(orderId, hostId);
-  if (!order || !canWithdraw(order)) return false;
-  const covered = [order, ...builtOn(order, await listOrders(hostId))];
+  return order !== null && record(order, await listOrders(hostId), statement);
+}
+
+/** The same for a buyer who has deleted their account and wrote to us instead. Only for the owner's command. */
+export async function withdrawWithoutAccount(orderId: string, statement: WithdrawalStatement): Promise<boolean> {
+  const db = await getDb();
+  const [payment] = await db.select().from(payments).where(and(eq(payments.id, orderId), isNull(payments.hostId), settled)).limit(1);
+  return payment !== undefined && record({ payment: payment as Order['payment'], event: null }, [], statement);
+}
+
+async function record(order: Order, all: readonly Order[], statement: WithdrawalStatement): Promise<boolean> {
+  if (!canWithdraw(order)) return false;
+  const orderId = order.payment.id;
+  const covered = [order, ...builtOn(order, all)];
 
   const db = await getDb();
   const withdrawnAt = new Date();

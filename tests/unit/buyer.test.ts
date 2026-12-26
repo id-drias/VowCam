@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUYER_LOCALES, buyerLocaleFrom, buyerStrings } from '@/i18n/buyer';
+import { privacySections } from '@/i18n/buyer/privacy';
 import { termsAsText, termsSections } from '@/i18n/buyer/terms';
 import { TERMS_VERSION } from '@/lib/orders';
 import { TIER_ORDER } from '@/lib/plans';
@@ -60,8 +61,11 @@ describe('both languages', () => {
     }
   });
 
-  it('have the same terms, block by block', () => {
-    const [english, french] = [termsSections('en'), termsSections('fr')];
+  it.each([
+    ['terms', termsSections],
+    ['privacy policy', privacySections],
+  ])('have the same %s, block by block', (_name, sections) => {
+    const [english, french] = [sections('en'), sections('fr')];
     const shape = (sections: typeof english) => sections.map(({ body }) => body.map((block) => (typeof block === 'string' ? 1 : block.length)));
     const facts = (sections: typeof english) => sections.map(({ body }) => body.map((block) => [numbers([block].flat().join(' ')), [block].flat().join(' ').split('{support}').length]));
     expect(shape(french)).toEqual(shape(english));
@@ -92,7 +96,7 @@ describe('French', () => {
   it('labels the button as the French decree says', () => expect(fr.withdrawHere).toBe('Renoncer au contrat ici'));
 
   it('never lets a line break before : ; ? ! or inside quotes', () => {
-    const all = [...texts(fr).map(([, text]) => text), ...fr.brings('free', 'pro'), termsAsText('fr')];
+    const all = [...texts(fr).map(([, text]) => text), ...fr.brings('free', 'pro'), termsAsText('fr'), ...privacySections('fr').flatMap(({ heading, body }) => [heading, ...body.flat()])];
     for (const text of all) {
       expect(text).not.toMatch(/ [:;?!»]|« |\d (Go|jours|secondes|€)/);
       expect(text).not.toMatch(/[^\s\u00a0][?!»]|«[^\u00a0]/);

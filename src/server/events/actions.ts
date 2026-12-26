@@ -1,22 +1,26 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { cookies, headers } from 'next/headers';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { z } from 'zod';
-import { BUYER_COOKIE, isBuyerLocale, type BuyerLocale } from '@/i18n/buyer/locale';
+import { isBuyerLocale, type BuyerLocale } from '@/i18n/buyer/locale';
 import { TERMS_VERSION, type Consent } from '@/lib/orders';
 import { isUpgrade, type Tier } from '@/lib/plans';
 import { getAppUrl } from '@/server/app-url';
 import { getAuth } from '@/server/auth';
+import { rememberLocale, saveHostLocale } from '@/server/auth/locale';
 import { requireHost } from '@/server/auth/session';
+import { getBuyerLocale } from '@/server/buyer-locale';
 import type { EventRow } from '@/server/db/schema';
 import { paymentMode, settlePayment, startCheckout } from '@/server/payments';
 import { hasOpenWithdrawal, withdraw } from '@/server/payments/orders';
 import { rateLimit } from '@/server/rate-limit';
 import { paidTier } from './hand-off';
 import { parseEventForm, type EventFormState } from './input';
-import { changeGuestCode, createEvent, deleteEvent, revealNow, setEventActive, updateEvent } from './mutations';
+import { tellCreated } from './notices';
+import { allowClips, changeGuestCode, createEvent, deleteEvent, revealNow, setEventActive, updateEvent } from './mutations';
 import { getHostEvent } from './queries';
 
 /** Every action starts here: signed in, and the event is theirs. */
@@ -42,7 +46,9 @@ export async function createEventAction(_previous: EventFormState, formData: For
   refreshHostPages();
   // The language they read the website in, for the pages where they pay.
   const locale = formData.get('lang');
-  if (isBuyerLocale(locale)) (await cookies()).set(BUYER_COOKIE, locale, { path: '/', maxAge: 365 * 24 * 60 * 60, sameSite: 'lax' });
+  if (isBuyerLocale(locale)) await rememberLocale(locale);
+  else await saveHostLocale(host.id, await getBuyerLocale());
+  after(() => tellCreated(result.event));
   const pass = paymentMode() === 'unavailable' ? null : paidTier(formData.get('pass'));
   redirect(`/dashboard/events/${result.event.id}${pass ? `/pass?pick=${pass}` : '?new=1'}`);
 }
@@ -72,6 +78,11 @@ export async function changeGuestCodeAction(eventId: string): Promise<void> {
   refreshHostPages();
 }
 
+export async function allowClipsAction(eventId: string): Promise<void> {
+  await allowClips((await ownEvent(eventId)).id);
+  refreshHostPages();
+}
+
 export async function revealNowAction(eventId: string): Promise<void> {
   const event = await ownEvent(eventId);
   await revealNow(event.id);
@@ -95,6 +106,7 @@ export async function startCheckoutAction(eventId: string, tier: Tier, termsVers
   const orderPage = `/dashboard/events/${event.id}/pass/order?pick=${tier}`;
   if (termsVersion !== TERMS_VERSION) redirect(`${orderPage}&problem=changed`);
   if (!(['terms', 'start'] satisfies Consent[]).every((name) => formData.get(name) === 'on')) redirect(`${orderPage}&problem=tick`);
+  if (isBuyerLocale(locale)) await saveHostLocale(host.id, locale);
   // The pass may have changed in another tab.
   if (!isUpgrade(event.tier, tier) || (await hasOpenWithdrawal(event.id))) redirect(`/dashboard/events/${event.id}/pass`);
   redirect(await startCheckout(event, host, tier, await getAppUrl(), { termsVersion, locale: isBuyerLocale(locale) ? locale : 'en', at: new Date() }));

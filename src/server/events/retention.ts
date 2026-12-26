@@ -5,6 +5,8 @@ import { PLANS, TIER_ORDER } from '@/lib/plans';
 import { getDb, schema } from '@/server/db';
 import { expiringEmail } from '@/server/email/events';
 import { queueEmail, warningKey } from '@/server/email/outbox';
+import type { EventRow } from '@/server/db/schema';
+import { closeCheckouts, confirmStripeCheckout } from '@/server/payments';
 import { deleteEvent } from './mutations';
 
 const { events, outbox, users } = schema;
@@ -45,7 +47,21 @@ export async function letGoOfOldEvents(now: Date): Promise<number> {
   let gone = 0;
   for (const { event } of over) {
     // One that will not go does not keep the others.
-    await deleteEvent(event).then(() => gone++, (error: unknown) => console.error(`[events] ${event.id} is due to go, but could not be deleted`, error));
+    try {
+      // The warning invites hosts to buy more time. Money that is on its way counts: the next run sees what came of it.
+      const settling = await closeCheckouts(event.id);
+      if (settling) await confirmStripeCheckout(settling);
+      else if (await deleteEvent(event, isBefore(now))) gone++;
+    } catch (error) {
+      console.error(`[events] ${event.id} is due to go, but could not be deleted`, error);
+    }
   }
   return gone;
+}
+
+/** When an event really goes: never sooner than the notice, counted from the warning if there was one. */
+export async function deletedOn(event: EventRow, now = new Date()): Promise<Date> {
+  const db = await getDb();
+  const [warning] = await db.select({ sentAt: outbox.sentAt }).from(outbox).where(eq(outbox.key, warningKey(event.id))).limit(1);
+  return goesOn(event, warning?.sentAt ?? now);
 }

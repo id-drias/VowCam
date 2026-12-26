@@ -30,7 +30,7 @@ export function passFromOrders<T extends Order>(paid: readonly T[]): { tier: Tie
 /** Gives the event the pass its orders add up to. Returns the orders that add nothing. */
 async function applyOrders(tx: Transaction, eventId: string): Promise<PaymentRow[]> {
   // One at a time: two payments landing together must see each other.
-  await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for('update');
+  const [before] = await tx.select({ tier: events.tier }).from(events).where(eq(events.id, eventId)).for('update');
   const paid = await tx
     .select()
     .from(payments)
@@ -47,7 +47,8 @@ async function applyOrders(tx: Transaction, eventId: string): Promise<PaymentRow
       tier,
       stripePaymentId: used.at(-1)?.paymentId ?? null,
       updatedAt: new Date(),
-      ...(PLANS[tier].keepOriginals ? {} : { keepOriginals: false }),
+      // Switched on with the pass that sells it. Hosts can switch it off again.
+      ...(PLANS[tier].keepOriginals ? (before && !PLANS[before.tier].keepOriginals ? { keepOriginals: true } : {}) : { keepOriginals: false }),
     })
     .where(eq(events.id, eventId));
   return unneeded;

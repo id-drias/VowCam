@@ -5,7 +5,7 @@ import { orderNumber } from '@/lib/orders';
 import { databaseHandle, getDb } from '@/server/db';
 import { payments } from '@/server/db/schema';
 import { settleRefund } from '@/server/payments';
-import { withdraw } from '@/server/payments/orders';
+import { withdraw, withdrawWithoutAccount } from '@/server/payments/orders';
 
 const USAGE = `Usage:
   npm run order -- withdraw VC-1A2B3C4D "Nora Benali" nora@example.com
@@ -23,9 +23,12 @@ async function main([command, number, name, email]: string[]): Promise<string> {
     await settleRefund({ orderId: order.id });
     return `Order ${number} has ended, and its pass with it. No money was moved.`;
   }
-  if (!order.hostId) throw new Error('The account behind this order is gone. Refund it in Stripe.');
-  if (!(await withdraw(order.id, order.hostId, { name: name!, email: email! }))) throw new Error('This order cannot be withdrawn from: it was already, or the time is over.');
-  return `Recorded. ${email} gets the proof, and you get an email that says what is left to do.`;
+  const statement = { name: name!, email: email! };
+  if (!(await (order.hostId ? withdraw(order.id, order.hostId, statement) : withdrawWithoutAccount(order.id, statement)))) throw new Error('This order cannot be withdrawn from: it was already, or the time is over.');
+  // With the account and the event gone, nothing links an upgrade to the pass it was built on.
+  const others = order.hostId ? [] : paid.filter((other) => other.id !== order.id && !other.withdrawnAt && !other.hostId && other.buyerEmail === order.buyerEmail && other.eventTitle === order.eventTitle);
+  const hint = others.length > 0 ? ` The account is gone, so record these for the same event too, if they meant them: ${others.map((other) => orderNumber(other.id)).join(', ')}.` : '';
+  return `Recorded. ${email} gets the proof, and you get an email that says what is left to do.${hint}`;
 }
 
 try {

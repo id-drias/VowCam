@@ -1,4 +1,4 @@
-import { enterAsHost } from '@/server/http/host-api';
+import { enterAsHost, tooMany } from '@/server/http/host-api';
 import { streamZip } from '@/server/media/export';
 import { listParts, takePart } from '@/server/media/export-parts';
 import { safeFileName } from '@/server/media/names';
@@ -19,6 +19,8 @@ export async function GET(request: Request, context: RouteContext<'/api/host/eve
   const access = await enterAsHost((await context.params).id);
   if (access.denied) return access.denied;
   const { event } = access;
+  const refused = await tooMany(`export:${event.id}`, 120, 10 * 60);
+  if (refused) return refused;
 
   const wanted = new URL(request.url).searchParams.get('part');
   if (wanted === null) {

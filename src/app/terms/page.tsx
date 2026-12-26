@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { Suspense, type ReactNode } from 'react';
+import { Suspense } from 'react';
 import { BuyerLanguage } from '@/components/host/orders/buyer-language';
-import { LegalPage, SupportLink } from '@/components/site/legal';
+import { LegalPage } from '@/components/site/legal';
+import { legalText } from '@/components/site/legal-text';
 import { buyerStrings } from '@/i18n/buyer';
 import { termsSections } from '@/i18n/buyer/terms';
 import { TERMS_VERSION } from '@/lib/orders';
-import type { TermsBlock } from '@/lib/terms';
 import { getBuyerLocale } from '@/server/buyer-locale';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -31,22 +31,7 @@ async function Terms() {
       title={words.title}
       updated={day(new Date(TERMS_VERSION))}
       intro={words.intro}
-      sections={termsSections(locale).map(({ heading, body }) => ({ heading, body: body.map((block, index) => <Block key={index} block={block} />) }))}
+      sections={legalText(termsSections(locale))}
     />
   );
-}
-
-function Block({ block }: { block: TermsBlock }) {
-  if (typeof block === 'string') return <p>{withSupportLink(block)}</p>;
-  return (
-    <ul>
-      {block.map((line) => (
-        <li key={line}>{withSupportLink(line)}</li>
-      ))}
-    </ul>
-  );
-}
-
-function withSupportLink(text: string): ReactNode {
-  return text.split('{support}').flatMap((part, index) => (index === 0 ? [part] : [<SupportLink key={index} />, part]));
 }

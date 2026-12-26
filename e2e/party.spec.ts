@@ -195,7 +195,7 @@ test('an album with the top pass takes uploads, clips and voice notes, and gives
   await expect.poll(() => page.locator('dialog[open] video').evaluate((video: HTMLVideoElement) => video.videoWidth)).toBeGreaterThan(0);
 
   await openHostGallery(event);
-  await host.getByRole('button', { name: 'Download all originals' }).click();
+  await host.getByRole('button', { name: 'Download everything' }).click();
   await expect(host.getByText(/^3 files/)).toBeVisible();
   const [zip] = await Promise.all([host.waitForEvent('download'), host.getByRole('link', { name: 'Download the ZIP' }).click()]);
   expect(zip.suggestedFilename()).toBe(`${folder}.zip`);

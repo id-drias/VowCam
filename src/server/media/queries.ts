@@ -1,13 +1,13 @@
 import 'server-only';
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, not, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { FirstGalleryPage, FirstHostPage, GalleryPage, GuestSummary, HostFilter, HostGalleryPage, MediaView } from '@/lib/media-view';
 import type { MediaKind } from '@/lib/media-rules';
 import { getDb, schema, type Executor } from '@/server/db';
-import type { MediaItemRow } from '@/server/db/schema';
+import type { MediaItemRow, ReportRow } from '@/server/db/schema';
 import { getStorage } from '@/server/storage';
 import { downloadName } from './names';
 
-const { guestSessions, mediaItems } = schema;
+const { guestSessions, mediaItems, reports } = schema;
 
 export const PAGE_SIZE = 48;
 
@@ -113,6 +113,7 @@ const HOST_VIEWS: Record<HostFilter, SQL> = {
   approved: and(eq(mediaItems.isApproved, true), inSight)!,
   featured: and(eq(mediaItems.isFeatured, true), inSight)!,
   hidden: outOfSight,
+  reported: sql`exists (select 1 from ${reports} where ${reports.mediaItemId} = ${mediaItems.id} and ${reports.resolvedAt} is null)`,
 };
 
 export interface HostQuery {
@@ -131,6 +132,7 @@ export async function listForHost(eventId: string, { filter, kind, guestId, curs
     guestId ? eq(mediaItems.guestSessionId, guestId) : undefined,
   );
   const { rows, nextCursor } = await newestFirst(where, cursor);
+  const open = await openReports(rows.map((row) => row.item.id));
   const items = await Promise.all(
     rows.map(async (row) => ({
       ...(await toView(row)),
@@ -139,9 +141,20 @@ export async function listForHost(eventId: string, { filter, kind, guestId, curs
       isApproved: row.item.isApproved,
       isHidden: row.item.isHidden,
       hasClean: row.item.cleanKey !== null,
+      reports: (open.get(row.item.id) ?? []).map(({ reason, message }) => ({ reason, message })),
     })),
   );
   return { items, nextCursor };
+}
+
+/** Open reports about these files. */
+async function openReports(mediaIds: string[]): Promise<Map<string, ReportRow[]>> {
+  const found = new Map<string, ReportRow[]>();
+  if (mediaIds.length === 0) return found;
+  const db = await getDb();
+  const rows = await db.select().from(reports).where(and(inArray(reports.mediaItemId, mediaIds), isNull(reports.resolvedAt))).orderBy(asc(reports.createdAt));
+  for (const row of rows) found.set(row.mediaItemId!, [...(found.get(row.mediaItemId!) ?? []), row]);
+  return found;
 }
 
 /** Opening the host's gallery: the first page, the totals for every filter, and who took part. */
@@ -164,6 +177,7 @@ async function countForHost(eventId: string): Promise<Record<HostFilter, number>
       approved: only(HOST_VIEWS.approved),
       featured: only(HOST_VIEWS.featured),
       hidden: only(HOST_VIEWS.hidden),
+      reported: only(HOST_VIEWS.reported),
     })
     .from(mediaItems)
     .innerJoin(guestSessions, eq(guestSessions.id, mediaItems.guestSessionId))

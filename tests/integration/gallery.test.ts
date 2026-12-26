@@ -157,7 +157,7 @@ describe('the host gallery', () => {
 
     const query = { kind: null, guestId: null };
     const { counts, guests, items } = await openHostGallery(event.id, { ...query, filter: 'all' });
-    expect(counts).toEqual({ all: 4, pending: 2, approved: 2, featured: 1, hidden: 1 });
+    expect(counts).toEqual({ all: 4, pending: 2, approved: 2, featured: 1, hidden: 1, reported: 0 });
     expect(items).toHaveLength(4);
     expect(guests).toEqual([{ id: guestId, name: 'Nora', items: 5, isBlocked: false }]);
     for (const filter of HOST_FILTERS) {

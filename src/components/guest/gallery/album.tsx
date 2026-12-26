@@ -22,6 +22,7 @@ import { useGuestContext } from '../context';
 import { QueueStatus } from '../queue-status';
 import { InviteButton } from './developing';
 import { GalleryBar } from './gallery-bar';
+import { ReportButton } from './report-button';
 
 const NONE: MediaView[] = [];
 const VOICE_RATIO = 1.3;
@@ -135,6 +136,20 @@ function Pictures({ kind, onLocked, onCamera, developing }: PicturesProps) {
   const viewable = openId && !inAlbum.some((item) => item.id === openId) ? favourites : inAlbum;
   const isOpen = viewable.some((item) => item.id === openId);
 
+  // A picture that vanished while it was open must not leave its address behind: the album waits while one is open.
+  useEffect(() => {
+    if (status === 'ready' && openId && !isOpen) goToHash('photos', { replace: true });
+  }, [status, openId, isOpen]);
+
+  /** The album only asks about its newest page, so an older picture that a report has hidden is taken out here. */
+  function afterReport(id: string, hidden: boolean) {
+    if (hidden) {
+      if (openId === id) closePicture();
+      gallery.edit((current) => current.filter((item) => item.id !== id));
+    }
+    void gallery.refresh();
+  }
+
   if (status === 'loading' || isLocked) return <div className="h-[60dvh] animate-pulse bg-tint" />;
   if (status !== 'ready') {
     return (
@@ -186,7 +201,10 @@ function Pictures({ kind, onLocked, onCamera, developing }: PicturesProps) {
       <Masonry items={items}>
         {(item, index, style) =>
           item.kind === 'AUDIO' ? (
-            <VoiceTile key={item.id} item={item} name={name(item)} player={player} labels={t} className="absolute" style={style} />
+            <div key={item.id} className="absolute" style={style}>
+              <VoiceTile item={item} name={name(item)} player={player} labels={t} className="h-full" />
+              <ReportButton mediaId={item.id} onReported={(hidden) => afterReport(item.id, hidden)} className="absolute end-0 bottom-1.5 grid h-11 w-11 place-items-center text-white" />
+            </div>
           ) : (
             <div key={item.id} className="absolute" style={style}>
               <Tile item={item} label={describe(item)} onBroken={gallery.renewLinks} order={developing ? index : null} />
@@ -206,7 +224,12 @@ function Pictures({ kind, onLocked, onCamera, developing }: PicturesProps) {
           onNearEnd={gallery.loadMore}
           describe={describe}
           labels={t}
-          actions={(item) => <SaveButton item={item} label={t.save} readyLabel={t.saveReady} />}
+          actions={(item) => (
+            <>
+              <ReportButton mediaId={item.id} onReported={(hidden) => afterReport(item.id, hidden)} />
+              <SaveButton item={item} label={t.save} readyLabel={t.saveReady} />
+            </>
+          )}
         />
       )}
     </>

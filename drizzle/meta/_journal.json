@@ -57,6 +57,13 @@
       "when": 1798284950527,
       "tag": "0007_buyer_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798286422040,
+      "tag": "0008_keeping_and_telling",
+      "breakpoints": true
     }
   ]
 }

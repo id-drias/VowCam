@@ -98,7 +98,7 @@ On a single server with its own disk you can use `STORAGE_DRIVER=local` instead.
 
 ### 3. Email
 
-Hosts sign in with a link, so this has to work. Set `EMAIL_FROM`, and either `RESEND_API_KEY` or `SMTP_URL`.
+Hosts sign in with a link, so this has to work. They also get an email when an event is made, when it is full, when the photos have developed, when somebody reports a photo, and before an event is deleted. Set `EMAIL_FROM`, and either `RESEND_API_KEY` or `SMTP_URL`.
 
 ### 4. Payments
 
@@ -118,6 +118,19 @@ Two cases need a command. Buyers may also withdraw by writing to you: record tha
 npm run order -- withdraw VC-1A2B3C4D "Nora Benali" nora@example.com
 npm run order -- close VC-1A2B3C4D
 ```
+
+**How long photos stay.** An event is kept for as long as its pass says, then deleted with everything in it. The host gets an email at least 14 days before, and nothing is deleted until that email has gone out. So a wrong mail setting never costs anyone their photos, but storage fills up.
+
+**Reported photos.** Anyone who can see a photo can report it. The hosts get an email and decide, in their gallery under "Reported". If somebody says a photo is illegal or intimate, it is hidden at once and you get an email too, because then the law expects you to act. Look at it and decide:
+
+```
+npm run report -- list
+npm run report -- show R-1A2B3C4D
+npm run report -- remove R-1A2B3C4D
+npm run report -- keep R-1A2B3C4D
+```
+
+Whoever left an email address hears what was decided.
 
 **Before real money.** With a live Stripe key, orders are refused until `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_LEGAL_ADDRESS` and `NEXT_PUBLIC_SUPPORT_EMAIL` are set. Nothing is said about VAT until you set `TAX_NOTE` to your accountant's words. Put the same name, address and tax details in Stripe's invoice settings. Give the note in French: it goes on every invoice, and next to the price in both languages.
 
@@ -168,7 +181,10 @@ Then call the cleanup once a day, for example from cron:
 
 ```
 17 4 * * * curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://your-domain.com/api/cron/cleanup
+*/10 * * * * curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://your-domain.com/api/cron/notify
 ```
+
+The first line has to run: it deletes what is due, and retries refunds. The second is worth having. It sends "your film is ready" on time even when no guest is looking, and tries failed emails again sooner.
 
 Point your uptime monitor at `/api/health`. It answers 503 when the database is unreachable.
 
@@ -176,8 +192,9 @@ Point your uptime monitor at `/api/health`. It answers 503 when the database is 
 
 - [ ] **Check that the name is free.** Search "VowCam" in the EU and French trademark registers before you spend money on it. The name lives in `src/lib/brand.ts` and the logo in `src/lib/logo.ts` and `src/app/icon.svg`. After changing them, run `npm run brand:images` to redraw the icons and the link preview.
 - [ ] **Have the legal pages checked.** `/privacy` and `/terms` describe what the app really does, but they are drafts. The refund rule, the 60 days' notice before closing and the limit on liability are suggestions, not advice. Set `NEXT_PUBLIC_LEGAL_NAME` and `NEXT_PUBLIC_LEGAL_ADDRESS`.
-- [ ] **Have the translations read.** French, Spanish and Arabic (`src/i18n`) have not been checked by native speakers.
-- [ ] **Decide how long you keep photos.** Nothing is ever deleted unless a host deletes it, and storage costs money every month.
+- [ ] **Have the translations read.** French, Spanish and Arabic (`src/i18n`) have not been checked by native speakers. The French in `src/i18n/buyer` is a contract, so start there.
+- [ ] **Check how long you keep photos.** It is 30 days after the event with the free pass and 12 months with the paid ones: `keptDays` in `src/lib/plans.ts`. The passes, the terms, the privacy page and the website say so in words, so change those too.
+- [ ] **Know what to do with a report.** Read "Reported photos" above, and try the commands once.
 - [ ] **Rehearse** with an iPhone and an Android phone, at the venue if you can: photo, clip, voice note, aeroplane mode, live screen. Print one sign and scan it.
 - [ ] **Switch Stripe to live mode.** That is a new key and a new webhook. Buy a pass yourself, then refund it.
 - [ ] **Turn on backups** for the database and the bucket.
@@ -207,7 +224,7 @@ Point your uptime monitor at `/api/health`. It answers 503 when the database is 
 | `src/client` | Camera, film looks, upload queue, gallery and live screen logic |
 | `src/components` | The interface, by area: `guest`, `host`, `live`, `site`, `ui` |
 | `src/lib` | Rules shared by both sides: plans, event rules, media types, dates |
-| `src/i18n` | Guest texts and printed signs in four languages, and in `buyer/` everything buyers read in English and French: passes, orders, terms and emails |
+| `src/i18n` | Guest texts and printed signs in four languages, and in `buyer/` everything buyers read in English and French: passes, orders, terms, privacy and emails |
 | `src/sw` | The service worker, built into `public/sw.js` |
 | `drizzle` | Database migrations |
 | `tests`, `e2e` | Unit and integration tests, and tests in a real browser |

@@ -96,6 +96,7 @@ async function Pass({ params, searchParams }: PageProps<'/dashboard/events/[id]/
           );
         }}
       />
+      {event.mode === 'disposable' && <p className="mt-6 max-w-2xl">{words.photosOnly}</p>}
       {event.tier !== 'free' && (
         <p className="mt-6">
           {words.orders.before}{' '}
