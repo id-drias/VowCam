@@ -18,13 +18,15 @@ type Stage = { name: 'form' } | { name: 'sending' } | { name: 'sent'; email: str
 export function SignInForm({ next, google, showLink, initialError }: SignInFormProps) {
   const [stage, setStage] = useState<Stage>({ name: 'form' });
   const [error, setError] = useState(initialError);
+  /** A link that has run out must not lose where people were going. */
+  const backHere = `/sign-in?next=${encodeURIComponent(next)}`;
 
   async function sendLink(formData: FormData) {
     const email = String(formData.get('email') ?? '').trim();
     setError(undefined);
     setStage({ name: 'sending' });
     const result = await authClient.signIn
-      .magicLink({ email, callbackURL: next, errorCallbackURL: '/sign-in' })
+      .magicLink({ email, callbackURL: next, errorCallbackURL: backHere })
       .catch(() => ({ error: { message: 'No connection. Check your internet and try again.' } }));
     if (result.error) {
       setStage({ name: 'form' });
@@ -36,7 +38,7 @@ export function SignInForm({ next, google, showLink, initialError }: SignInFormP
 
   async function withGoogle() {
     setError(undefined);
-    const result = await authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: '/sign-in' });
+    const result = await authClient.signIn.social({ provider: 'google', callbackURL: next, errorCallbackURL: backHere });
     if (result.error) setError('Google sign-in did not start. Try the email link instead.');
   }
 

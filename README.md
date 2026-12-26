@@ -103,10 +103,10 @@ Hosts sign in with a link, so this has to work. Set `EMAIL_FROM`, and either `RE
 ### 4. Payments
 
 1. Put your secret key in `STRIPE_SECRET_KEY`. Start with the test key (`sk_test_…`).
-2. In Stripe, add a webhook for `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`.
+2. In Stripe, add a webhook for `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`.
 3. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 
-There are no products to create in Stripe. Prices and limits live in `src/lib/plans.ts`. A full refund in Stripe takes the pass back by itself.
+There are no products to create in Stripe. Prices and limits live in `src/lib/plans.ts`. A full refund in Stripe takes the pass back by itself. When a host disputes a payment with their bank, you get an email at `NEXT_PUBLIC_SUPPORT_EMAIL`, and the pass goes only if you lose.
 
 Stripe only accepts businesses in [certain countries](https://stripe.com/global), so check yours first. Without Stripe the site still works, and every event stays on the free plan.
 
@@ -221,7 +221,7 @@ The tests run on the embedded database. To run them on a real Postgres and a rea
 - **A guest who clears their browser data** or opens a private window joins as a new guest, with a new roll. That is the price of not asking for an account. Hosts can see and block guests.
 - **After the tab is closed,** waiting photos go out by themselves in Chrome and other browsers with background sync. Safari and Firefox send them when the guest opens the link again.
 - **On iPhones** there is no vibration at the shutter, and whether the flash works depends on the iOS version. The button only shows where it does.
-- **Prices are in US dollars.** `CURRENCY` in `src/lib/plans.ts` changes that for everyone.
+- **Prices are in euros.** `CURRENCY` in `src/lib/plans.ts` changes that for everyone.
 
 ## Licences
 

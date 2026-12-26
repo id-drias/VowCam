@@ -1,7 +1,8 @@
 import type Stripe from 'stripe';
 import { config } from '@/server/env';
-import { paymentIntentId, stripeClient } from '@/server/payments';
-import { markExpired, markPaid, markRefunded } from '@/server/payments/ledger';
+import { awaitPayment, paymentIntentId, settlePayment, stripeClient } from '@/server/payments';
+import { handleDispute } from '@/server/payments/disputes';
+import { markExpired, markRefunded } from '@/server/payments/ledger';
 
 export async function POST(request: Request) {
   const secret = config().stripe?.webhookSecret;
@@ -22,7 +23,8 @@ export async function POST(request: Request) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded': {
       const session = event.data.object;
-      if (session.payment_status !== 'unpaid') await markPaid(session.id, paymentIntentId(session));
+      if (session.payment_status === 'unpaid') await awaitPayment(session.id);
+      else await settlePayment(session.id, paymentIntentId(session));
       break;
     }
     case 'checkout.session.expired':
@@ -36,6 +38,11 @@ export async function POST(request: Request) {
       if (charge.refunded && intent) await markRefunded(intent);
       break;
     }
+    case 'charge.dispute.created':
+    case 'charge.dispute.updated':
+    case 'charge.dispute.closed':
+      await handleDispute(event.data.object.id);
+      break;
   }
 
   return Response.json({ received: true });

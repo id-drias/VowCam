@@ -6,6 +6,7 @@ import { SLUG_MAX } from '@/lib/slug';
 import { getDb, schema } from '@/server/db';
 import { isUniqueViolation } from '@/server/db/errors';
 import type { EventRow } from '@/server/db/schema';
+import { closeCheckouts } from '@/server/payments';
 import { getStorage } from '@/server/storage';
 import type { EventInput } from './input';
 
@@ -80,8 +81,11 @@ export async function revealNow(eventId: string): Promise<void> {
     .where(and(eq(events.id, eventId), gt(events.revealAt, now)));
 }
 
-/** Removes the event, every guest and every stored file. */
+/** Removes the event, every guest and every stored file. Payments stay in the books. */
 export async function deleteEvent(event: EventRow): Promise<void> {
+  // Nobody should pay for an event that is gone. If Stripe does not answer, a late payment is still recorded and reported.
+  await closeCheckouts(event.id).catch((error) => console.error('[events] could not close open checkouts', error));
+
   const db = await getDb();
   const files = await db
     .select({ original: mediaItems.storageKey, thumbnail: mediaItems.thumbnailKey, clean: mediaItems.cleanKey })

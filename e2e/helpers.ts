@@ -13,7 +13,11 @@ export function expectNoPageErrors(): void {
   expect(pageErrors.splice(0)).toEqual([]);
 }
 
-export const newHostPage = async (browser: Browser): Promise<Page> => watch(await browser.newPage());
+let hosts = 0;
+
+/** Hosts sign in from their own homes. From one address, the sixth sign-in within a minute is refused. */
+export const newHostPage = async (browser: Browser): Promise<Page> =>
+  watch(await browser.newPage({ extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${++hosts}` } }));
 
 /** Signs in through the real email flow; without an email provider the page shows the link itself. */
 export async function signInAsHost(page: Page, returnTo = '/dashboard'): Promise<string> {
@@ -33,7 +37,7 @@ export interface EventOptions {
   shots?: string;
   reveal?: 'instant' | 'delayed';
   approve?: boolean;
-  pass?: '$39' | '$69';
+  pass?: '€39' | '€69';
 }
 
 export interface TestEvent {

@@ -1,13 +1,13 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, ne } from 'drizzle-orm';
 import Stripe from 'stripe';
 import { BRAND } from '@/lib/brand';
 import { CURRENCY, isUpgrade, PLANS, upgradePriceCents, type Tier } from '@/lib/plans';
 import { getDb, schema } from '@/server/db';
 import type { EventRow } from '@/server/db/schema';
 import { config } from '@/server/env';
-import { markPaid } from './ledger';
+import { markExpired, markPaid, type PaidResult } from './ledger';
 
 const { payments } = schema;
 
@@ -27,6 +27,9 @@ export const WEBHOOK_EVENTS = [
   'checkout.session.async_payment_failed',
   'checkout.session.expired',
   'charge.refunded',
+  'charge.dispute.created',
+  'charge.dispute.updated',
+  'charge.dispute.closed',
 ] as const satisfies Stripe.Event['type'][];
 
 let client: Stripe | undefined;
@@ -36,6 +39,91 @@ export function stripeClient(): Stripe {
   if (!stripe) throw new Error('Stripe is not configured.');
   client ??= new Stripe(stripe.secretKey, { appInfo: { name: BRAND.name } });
   return client;
+}
+
+/** Tests put a stand-in here. */
+export function setStripeClient(next: Stripe | undefined): void {
+  client = next;
+}
+
+/**
+ * Closes the checkouts of an event that are still open, so the host cannot pay
+ * twice. Returns one that can no longer be closed because the host has already
+ * been through it: that money is here or on its way.
+ */
+export async function closeCheckouts(eventId: string, exceptPaymentId?: string): Promise<string | null> {
+  const db = await getDb();
+  const open = await db
+    .select()
+    .from(payments)
+    .where(
+      and(
+        eq(payments.eventId, eventId),
+        eq(payments.status, 'pending'),
+        isNotNull(payments.checkoutId),
+        exceptPaymentId ? ne(payments.id, exceptPaymentId) : undefined,
+      ),
+    );
+  let settling: string | null = null;
+  const failures: unknown[] = [];
+  for (const { checkoutId, provider } of open) {
+    try {
+      // Without keys there is nobody to ask. Should money come after all, it is still booked.
+      const isSettling = provider === 'stripe' && config().stripe !== null && (await closeAtStripe(checkoutId!)) === 'settling';
+      if (isSettling) settling = checkoutId;
+      else await markExpired(checkoutId!);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) throw failures[0];
+  return settling;
+}
+
+async function closeAtStripe(checkoutId: string): Promise<'closed' | 'settling'> {
+  const { sessions } = stripeClient().checkout;
+  try {
+    await sessions.expire(checkoutId);
+    return 'closed';
+  } catch (refusal) {
+    // Stripe only closes open checkouts, so ask what became of this one.
+    let session: Stripe.Checkout.Session;
+    try {
+      session = await sessions.retrieve(checkoutId, { expand: ['payment_intent'] });
+    } catch (error) {
+      // Opened with other keys, such as the test ones. Nobody can pay it here.
+      if ((error as { code?: string }).code === 'resource_missing') return 'closed';
+      throw error;
+    }
+    if (session.status === 'open') throw refusal;
+    if (session.status !== 'complete') return 'closed';
+    if (session.payment_status !== 'unpaid') return 'settling';
+    const intent = typeof session.payment_intent === 'string' ? null : session.payment_intent?.status;
+    return intent === 'requires_payment_method' || intent === 'canceled' ? 'closed' : 'settling';
+  }
+}
+
+/** The host went through one checkout and the bank is still at it. The others should not take money meanwhile. */
+export async function awaitPayment(checkoutId: string): Promise<void> {
+  const db = await getDb();
+  const [payment] = await db.select().from(payments).where(eq(payments.checkoutId, checkoutId)).limit(1);
+  if (payment?.eventId && payment.status === 'pending') await closeCheckouts(payment.eventId, payment.id);
+}
+
+/** Books a payment that has gone through, and sees to whatever it leaves behind. */
+export async function settlePayment(checkoutId: string, paymentId: string | null): Promise<PaidResult | null> {
+  const result = await markPaid(checkoutId, paymentId);
+  if (!result?.firstTime) return result;
+  for (const order of result.unneeded) {
+    console.error(
+      `[payments] Refund this in Stripe: ${order.paymentId ?? order.checkoutId} (${order.amountCents / 100} ${order.currency}) bought nothing.`,
+      order.eventId ? `Event ${order.eventId} already had the pass.` : 'Its event was deleted.',
+    );
+  }
+  const { eventId, id } = result.payment;
+  // The money is booked. A checkout that stays open is a lesser evil than answering Stripe with an error.
+  if (eventId) await closeCheckouts(eventId, id).catch((error) => console.error('[payments] could not close other checkouts', error));
+  return result;
 }
 
 /** Records the order, then returns the page where the host pays for it. */
@@ -49,13 +137,26 @@ export async function startCheckout(
   if (mode === 'unavailable') throw new Error('Payments are not set up on this server.');
   if (!isUpgrade(event.tier, tier)) throw new Error(`${event.tier} to ${tier} is not an upgrade.`);
 
+  const eventUrl = `${appUrl}/dashboard/events/${event.id}`;
+  const settling = await closeCheckouts(event.id);
+  if (settling) return `${eventUrl}/pass?checkout=${settling}`;
+
   const db = await getDb();
   const amountCents = upgradePriceCents(event.tier, tier);
   const [payment] = await db
     .insert(payments)
-    .values({ eventId: event.id, hostId: host.id, provider: mode, tier, amountCents, currency: CURRENCY })
+    .values({
+      eventId: event.id,
+      hostId: host.id,
+      eventTitle: event.title,
+      buyerEmail: host.email,
+      provider: mode,
+      fromTier: event.tier,
+      tier,
+      amountCents,
+      currency: CURRENCY,
+    })
     .returning();
-  const eventUrl = `${appUrl}/dashboard/events/${event.id}`;
 
   if (mode === 'test') {
     const checkoutId = `test_${randomUUID()}`;
@@ -93,8 +194,17 @@ export async function startCheckout(
     { idempotencyKey: `checkout-${payment!.id}` },
   );
   if (!session.url) throw new Error('Stripe did not return a checkout page.');
-  await db.update(payments).set({ checkoutId: session.id }).where(eq(payments.id, payment!.id));
-  return session.url;
+  const [order] = await db.update(payments).set({ checkoutId: session.id }).where(eq(payments.id, payment!.id)).returning();
+  if (!order?.eventId) {
+    await stripeClient().checkout.sessions.expire(session.id);
+    await markExpired(session.id);
+    throw new Error('The event was deleted while its checkout was being opened.');
+  }
+  // Someone sharing the account may have pressed the button at the same moment.
+  const twin = await closeCheckouts(event.id, order.id);
+  if (!twin) return session.url;
+  await closeCheckouts(event.id);
+  return `${eventUrl}/pass?checkout=${twin}`;
 }
 
 /**
@@ -104,7 +214,7 @@ export async function startCheckout(
 export async function confirmStripeCheckout(checkoutId: string): Promise<'paid' | 'pending'> {
   const session = await stripeClient().checkout.sessions.retrieve(checkoutId);
   if (session.payment_status === 'unpaid') return 'pending';
-  await markPaid(session.id, paymentIntentId(session));
+  await settlePayment(session.id, paymentIntentId(session));
   return 'paid';
 }
 

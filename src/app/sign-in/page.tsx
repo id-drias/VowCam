@@ -31,6 +31,8 @@ async function SignIn({ searchParams }: Pick<PageProps<'/sign-in'>, 'searchParam
   if (await getHost()) redirect(destination);
   return (
     <SignInForm
+      // Somewhere else to go means another link: "Check your email" would be about the old one.
+      key={destination}
       next={destination}
       google={config().google !== null}
       showLink={devMailboxEnabled()}

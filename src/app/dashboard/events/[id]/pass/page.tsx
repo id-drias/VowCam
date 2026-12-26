@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { PassTable } from '@/components/site/passes';
 import { SubmitButton } from '@/components/ui/submit-button';
 import { formatPrice, isUpgrade, PLANS, upgradePriceCents, type Tier } from '@/lib/plans';
 import { startCheckoutAction } from '@/server/events/actions';
+import { paidTier } from '@/server/events/hand-off';
 import { loadHostEvent } from '@/server/events/load';
 import { confirmStripeCheckout, paymentMode } from '@/server/payments';
 
@@ -19,7 +21,7 @@ export default function PassPage({ params, searchParams }: PageProps<'/dashboard
 
 async function Pass({ params, searchParams }: PageProps<'/dashboard/events/[id]/pass'>) {
   const { id } = await params;
-  const { checkout, paid } = await searchParams;
+  const { checkout, paid, pick } = await searchParams;
   const mode = paymentMode();
 
   // Coming back from Stripe: settle the order now in case the webhook is still on its way.
@@ -27,6 +29,7 @@ async function Pass({ params, searchParams }: PageProps<'/dashboard/events/[id]/
   if (mode === 'stripe' && typeof checkout === 'string') notice = await confirmStripeCheckout(checkout).catch(() => 'pending' as const);
 
   const { event } = await loadHostEvent(id);
+  const picked = event.tier === 'free' ? paidTier(pick) : null;
   const buy = (tier: Tier) => startCheckoutAction.bind(null, event.id, tier);
 
   return (
@@ -39,6 +42,15 @@ async function Pass({ params, searchParams }: PageProps<'/dashboard/events/[id]/
       {notice === 'pending' && (
         <p role="status" className="on-amber mb-8 bg-amber px-6 py-4 text-lg font-semibold">
           Your payment is still being confirmed. This page updates once it clears, and you can leave it safely.
+        </p>
+      )}
+      {picked && (
+        <p role="status" className="mb-8 max-w-2xl bg-tint px-6 py-4 text-lg">
+          <strong>Your event is ready.</strong> You chose the {PLANS[picked].name}. Pay for it now, or{' '}
+          <Link href={`/dashboard/events/${event.id}?new=1`} className="font-semibold text-blue underline underline-offset-2">
+            try the camera first
+          </Link>{' '}
+          and come back before the day.
         </p>
       )}
       <p className="mb-8 max-w-2xl text-lg">
@@ -58,7 +70,7 @@ async function Pass({ params, searchParams }: PageProps<'/dashboard/events/[id]/
               <SubmitButton
                 size="lg"
                 className="w-full"
-                variant={tier === 'standard' ? 'primary' : 'outline'}
+                variant={tier === (picked ?? 'standard') ? 'primary' : 'outline'}
                 pendingLabel="Opening checkout"
                 disabled={mode === 'unavailable'}
               >

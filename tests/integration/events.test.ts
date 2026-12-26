@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { eventInputSchema, parseEventForm } from '@/server/events/input';
+import { safePath } from '@/lib/safe-path';
+import { NEW_EVENT_VALUES } from '@/server/events/form-values';
+import { readHandOff } from '@/server/events/hand-off';
 import { createEvent, deleteEvent, revealNow, updateEvent } from '@/server/events/mutations';
 import { getHostEvent, listHostEvents } from '@/server/events/queries';
 import { getStorage } from '@/server/storage';
@@ -106,5 +109,40 @@ describe('events', () => {
     await deleteEvent({ ...event, coverKey });
     expect(await getHostEvent(event.id, event.hostId)).toBeNull();
     expect(await getStorage().head(coverKey)).toBeNull();
+  });
+});
+
+describe('details filled in on the website', () => {
+  it('fill in the form and survive signing in', () => {
+    const { values, pass, path } = readHandOff({ title: ' Zoé & Jean-Luc ', date: '2027-06-12', mode: 'hybrid', pass: 'pro' });
+    expect(values).toMatchObject({ title: 'Zoé & Jean-Luc', slug: 'zoe-and-jean-luc', eventDate: '2027-06-12', mode: 'hybrid', reveal: 'instant', revealLocal: '2027-06-13T10:00' });
+    expect(pass).toBe('pro');
+    expect(safePath(path)).toBe(path);
+    expect(readHandOff(Object.fromEntries(new URL(path, 'http://x').searchParams))).toEqual({ values, pass, path });
+  });
+
+  it('leave a plain form when there are none, or when they make no sense', () => {
+    expect(readHandOff({})).toEqual({ values: NEW_EVENT_VALUES, pass: null, path: '/dashboard/new' });
+    expect(readHandOff({ title: ['a', 'b'], date: '2027-02-31', mode: 'x', pass: 'free', next: '//evil.example' })).toEqual(readHandOff({}));
+    expect(readHandOff({ title: 'x'.repeat(200) }).values.title).toHaveLength(80);
+  });
+
+  it('give names in another alphabet a link people can read', () => {
+    expect(readHandOff({ title: 'ياسمين & سامي' }).values.slug).toBe('our-wedding');
+    expect(readHandOff({ title: 'Лена' }).values.slug).toBe('our-wedding');
+    expect(readHandOff({ title: 'ياسمين & Sami' }).values.slug).toBe('and-sami');
+  });
+
+  it('never send people to another website after signing in', () => {
+    for (const path of ['//evil.example', '/\t/evil.example', '/\n/evil.example', '/\r\n/evil.example', '/\\evil.example', 'https://evil.example', '/\t/[']) {
+      expect(safePath(path)).toBe('/dashboard');
+    }
+    expect(safePath('/dashboard/events/1?new=1')).toBe('/dashboard/events/1?new=1');
+  });
+
+  it('keep the return address to what sign-in accepts', () => {
+    const { path } = readHandOff({ title: `N*r'a "(ياسمين)" <b> 100% ~!;,` });
+    // The pattern Better Auth holds return addresses against.
+    expect(path).toMatch(/^\/(?!\/|\\|%2f|%5c)[\w\-.\+/@]*(?:\?[\w\-.\+/=&%@]*)?$/i);
   });
 });

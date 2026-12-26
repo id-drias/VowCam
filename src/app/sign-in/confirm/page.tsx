@@ -23,11 +23,12 @@ export default function ConfirmPage({ searchParams }: PageProps<'/sign-in/confir
 async function ConfirmForm({ searchParams }: Pick<PageProps<'/sign-in/confirm'>, 'searchParams'>) {
   const { token, callbackURL } = await searchParams;
   if (typeof token !== 'string') redirect('/sign-in');
+  const next = safePath(typeof callbackURL === 'string' ? callbackURL : null);
   return (
     <form action="/api/auth/magic-link/verify" method="get" className="mt-7">
       <input type="hidden" name="token" value={token} />
-      <input type="hidden" name="callbackURL" value={safePath(typeof callbackURL === 'string' ? callbackURL : null)} />
-      <input type="hidden" name="errorCallbackURL" value="/sign-in" />
+      <input type="hidden" name="callbackURL" value={next} />
+      <input type="hidden" name="errorCallbackURL" value={`/sign-in?next=${encodeURIComponent(next)}`} />
       <button type="submit" className={buttonClass('primary', 'lg', 'w-full')}>
         Sign in
       </button>

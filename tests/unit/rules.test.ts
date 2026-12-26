@@ -51,7 +51,7 @@ describe('passes', () => {
     expect(isUpgrade('pro', 'standard')).toBe(false);
     expect(isUpgrade('pro', 'pro')).toBe(false);
   });
-  it('prints whole prices without cents', () => expect(formatPrice(3900)).toBe('$39'));
+  it('prints whole prices without cents', () => expect(formatPrice(3900)).toBe('€39'));
 });
 
 describe('slugs', () => {

@@ -21,6 +21,12 @@ export function slugify(title: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/** The link offered for a title. Names in Arabic, Hebrew or Cyrillic leave nothing but the "and" between them. */
+export function linkFor(title: string): string {
+  const slug = slugify(title);
+  return title.trim() && (slug === '' || slug === 'and') ? 'our-wedding' : slug;
+}
+
 export function slugProblem(slug: string): string | null {
   if (slug.length < SLUG_MIN) return `Use at least ${SLUG_MIN} characters.`;
   if (slug.length > SLUG_MAX) return `Keep it under ${SLUG_MAX} characters.`;

@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/site/footer';
 import { SiteHeader } from '@/components/site/header';
 import { PassTable } from '@/components/site/passes';
 import { buttonClass } from '@/components/ui/button';
+import { formatPrice, PLANS } from '@/lib/plans';
 import { sceneById } from '@/lib/scenes';
 
 const MODES = [
@@ -73,7 +74,7 @@ export default function HomePage() {
                   Set up your event
                 </Link>
               </div>
-              <p className="mt-4">Free for 10 guests and 25 photos. From $39 for the whole day.</p>
+              <p className="mt-4">Free for 10 guests and 25 photos. From {formatPrice(PLANS.standard.priceCents)} for the whole day.</p>
             </div>
             <HeroCamera />
           </div>
@@ -148,7 +149,7 @@ export default function HomePage() {
           <PassTable
             action={(tier) => (
               <Link
-                href="/dashboard/new"
+                href={tier === 'free' ? '/dashboard/new' : `/dashboard/new?pass=${tier}`}
                 className={buttonClass(tier === 'standard' ? 'primary' : 'outline', 'lg', 'w-full')}
               >
                 {tier === 'free' ? 'Start free' : 'Set up your event'}

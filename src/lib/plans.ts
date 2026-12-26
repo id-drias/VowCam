@@ -17,7 +17,7 @@ export interface Plan {
   features: readonly string[];
 }
 
-export const CURRENCY = 'usd';
+export const CURRENCY = 'eur';
 
 /** Prices and limits for every pass. The server enforces these numbers; the pricing page prints them. */
 export const PLANS: Record<Tier, Plan> = {

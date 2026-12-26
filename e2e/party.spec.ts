@@ -121,7 +121,7 @@ const SPOILED: [name: string, spoil: (screen: Page) => Promise<unknown>][] = [
 for (const [name, spoil] of SPOILED) {
   test(`a clip that ${name} on the projector does not hold up the show`, async ({ browser }) => {
     test.setTimeout(120_000);
-    const event = await createEvent(host, { mode: 'Open album', pass: '$39' });
+    const event = await createEvent(host, { mode: 'Open album', pass: '€39' });
     const { context, page } = await newPhone(browser);
     await openCamera(page, event, 'Uncle Karim');
     const picture = (background: string) => sharp({ create: { width: 800, height: 600, channels: 3, background } }).jpeg().toBuffer();
@@ -157,7 +157,7 @@ for (const [name, spoil] of SPOILED) {
 }
 
 test('a Pro album takes uploads, clips and voice notes, and gives them all back in one ZIP', async ({ browser }) => {
-  const event = await createEvent(host, { mode: 'Open album', pass: '$69', title: unique('Léa & Samir') });
+  const event = await createEvent(host, { mode: 'Open album', pass: '€69', title: unique('Léa & Samir') });
   const folder = event.title.replace(' & ', ' ');
   const { context, page } = await newPhone(browser);
   await openCamera(page, event, 'DJ Mehdi');

@@ -257,13 +257,14 @@ export const payments = pgTable(
   'payments',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    eventId: uuid('event_id')
-      .notNull()
-      .references(() => events.id, { onDelete: 'cascade' }),
-    hostId: text('host_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Orders are kept for the books when the event or the host is gone. The title and email say what they were for. */
+    eventId: uuid('event_id').references(() => events.id, { onDelete: 'set null' }),
+    hostId: text('host_id').references(() => users.id, { onDelete: 'set null' }),
+    eventTitle: text('event_title'),
+    buyerEmail: text('buyer_email'),
     provider: paymentProvider('provider').notNull(),
+    /** The pass this order starts from, and the one it leads to. */
+    fromTier: eventTier('from_tier').notNull().default('free'),
     tier: eventTier('tier').notNull(),
     amountCents: integer('amount_cents').notNull(),
     currency: text('currency').notNull(),
@@ -275,6 +276,9 @@ export const payments = pgTable(
     createdAt: instant('created_at').notNull().defaultNow(),
     paidAt: instant('paid_at'),
     refundedAt: instant('refunded_at'),
+    /** The latest dispute the owner was told about: Stripe's id and status for it. */
+    disputeId: text('dispute_id'),
+    disputeStatus: text('dispute_status'),
   },
   (table) => [
     uniqueIndex('payments_checkout_idx').on(table.checkoutId),

@@ -13,7 +13,7 @@ import { SHOT_LIMITS, type EventMode, type FilmLook } from '@/lib/event-rules';
 import { FILM_STOCKS, SHOT_IDEAS } from '@/lib/film';
 import { PLANS, type Tier } from '@/lib/plans';
 import { sceneById } from '@/lib/scenes';
-import { slugify } from '@/lib/slug';
+import { linkFor } from '@/lib/slug';
 import { addDays, formatReveal, zonedToInstant } from '@/lib/time';
 import type { EventFormState } from '@/server/events/input';
 import { FormSection, Legend, TickOption } from './options';
@@ -43,11 +43,13 @@ interface EventFormProps {
   tier: Tier;
   submitLabel: string;
   pendingLabel: string;
+  /** The pass picked before there was an event, bought right after it is made. */
+  pass?: Tier | null;
   /** Existing events keep their link, and changing it breaks printed signs. */
   existing?: boolean;
 }
 
-export function EventForm({ action, initial, tier, submitLabel, pendingLabel, existing = false }: EventFormProps) {
+export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pass = null, existing = false }: EventFormProps) {
   const [state, submit] = useActionState(action, { errors: {} });
   const [values, setValues] = useState(initial);
   const [slugEdited, setSlugEdited] = useState(existing);
@@ -84,7 +86,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, ex
 
   function changeTitle(title: string) {
     markCorrected('title', ...(slugEdited ? [] : ['slug']));
-    setValues((current) => ({ ...current, title, slug: slugEdited ? current.slug : slugify(title) }));
+    setValues((current) => ({ ...current, title, slug: slugEdited ? current.slug : linkFor(title) }));
   }
 
   function changeDate(eventDate: string) {
@@ -112,6 +114,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, ex
   return (
     <form ref={form} action={submit} noValidate className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
       <input type="hidden" name="timezone" value={timezone} />
+      {pass && <input type="hidden" name="pass" value={pass} />}
 
       <aside className="lg:order-2">
         <div className="max-w-sm lg:sticky lg:top-8 lg:max-w-none">

@@ -8,9 +8,9 @@ import { getAppUrl } from '@/server/app-url';
 import { getAuth } from '@/server/auth';
 import { requireHost } from '@/server/auth/session';
 import type { EventRow } from '@/server/db/schema';
-import { paymentMode, startCheckout } from '@/server/payments';
-import { markPaid } from '@/server/payments/ledger';
+import { paymentMode, settlePayment, startCheckout } from '@/server/payments';
 import { rateLimit } from '@/server/rate-limit';
+import { paidTier } from './hand-off';
 import { parseEventForm, type EventFormState } from './input';
 import { createEvent, deleteEvent, revealNow, setEventActive, updateEvent } from './mutations';
 import { getHostEvent } from './queries';
@@ -36,7 +36,8 @@ export async function createEventAction(_previous: EventFormState, formData: For
   const result = await createEvent(host.id, parsed.input);
   if (!result.ok) return fieldError(result.field, result.message);
   refreshHostPages();
-  redirect(`/dashboard/events/${result.event.id}?new=1`);
+  const pass = paymentMode() === 'unavailable' ? null : paidTier(formData.get('pass'));
+  redirect(`/dashboard/events/${result.event.id}${pass ? `/pass?pick=${pass}` : '?new=1'}`);
 }
 
 export async function updateEventAction(
@@ -85,9 +86,9 @@ export async function startCheckoutAction(eventId: string, tier: Tier): Promise<
 export async function payTestCheckoutAction(eventId: string, checkoutId: string): Promise<void> {
   const event = await ownEvent(eventId);
   if (paymentMode() !== 'test' || !checkoutId.startsWith('test_')) redirect(`/dashboard/events/${event.id}/pass`);
-  const result = await markPaid(checkoutId, `test_payment_${Date.now()}`);
+  const result = await settlePayment(checkoutId, `test_payment_${Date.now()}`);
   refreshHostPages();
-  redirect(`/dashboard/events/${event.id}/pass${result ? '?paid=1' : ''}`);
+  redirect(`/dashboard/events/${event.id}/pass${result?.payment.status === 'paid' ? '?paid=1' : ''}`);
 }
 
 export async function signOutAction(): Promise<void> {
