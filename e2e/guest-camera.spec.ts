@@ -48,6 +48,24 @@ test('a guest types the code, shoots, and keeps their count after a reload', asy
   await context.close();
 });
 
+test('guests keep the film look, and do not download the hosts’ lettering', async ({ browser }) => {
+  const fontOf = (page: Page) => page.getByRole('main').evaluate((main) => getComputedStyle(main).fontFamily.split(',')[0]);
+  const { context, page } = await newPhone(browser);
+  const fonts: string[] = [];
+  page.on('request', (request) => request.url().includes('/fonts/') && fonts.push(request.url()));
+  await page.goto(event.guestPath);
+  await expect(page.getByRole('button', { name: 'Open the camera' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(await fontOf(page)).toBe('"Special Gothic"');
+  expect(fonts.join(' ')).toContain('special-gothic');
+  expect(fonts.join(' ')).not.toContain('instrument');
+  await context.close();
+
+  await host.goto('/dashboard');
+  expect(await fontOf(host)).toBe('"Instrument Sans"');
+  await expect(host.getByRole('link', { name: 'VowCam', exact: true })).toBeVisible();
+});
+
 test('closing the page right after the shutter does not lose the shot', async ({ browser }) => {
   const { context, page } = await newPhone(browser);
   await openCamera(page, event, 'Hasty Hugo');

@@ -4,6 +4,8 @@ import { fitText, type FontName, type TextBlock } from '../text';
 
 export interface SignContent {
   title: string;
+  date: string;
+  invite: string;
   message: string;
   steps: string[];
   /** Full link with the code, for the QR. */

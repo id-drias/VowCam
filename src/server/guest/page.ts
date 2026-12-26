@@ -25,6 +25,7 @@ export async function openGuestPage({ params, searchParams }: Pick<PageProps<'/e
 
   const language = chooseLocale(headerStore.get('accept-language'), cookieStore.get('guest_locale')?.value);
   const guest = await findGuest(event.id, cookieStore.get(guestCookieName(event.id))?.value);
-  const allowed = guest !== null || (await tryKey(event, k, headerStore)).opens || (await getHost())?.id === event.hostId;
+  const isIn = guest !== null && !guest.isBlocked;
+  const allowed = isIn || (await tryKey(event, k, headerStore)).opens || (await getHost())?.id === event.hostId;
   return { ...language, event, state: allowed ? await toGuestState(event, guest) : null };
 }

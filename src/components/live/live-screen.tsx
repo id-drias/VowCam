@@ -2,6 +2,7 @@
 
 import clsx from 'clsx';
 import { Maximize, Pause, Play } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { slideTime, type Slide } from '@/client/live/playlist';
 import { useLiveShow } from '@/client/live/use-live-show';
@@ -34,12 +35,21 @@ const PATIENCE_MS = 4_000;
 /** What the projector shows: a countdown until the photos develop, then a slideshow that keeps up with the party. */
 export function LiveScreen({ event, accessKey, link, serverTime, locale, formatTag }: LiveScreenProps) {
   const t = GUEST_STRINGS[locale];
-  const show = useLiveShow(event.slug, accessKey, {
-    locked: !isRevealed(event, new Date(serverTime)),
-    revealAt: event.revealAt,
-    isActive: event.isActive,
-    mediaCount: event.mediaCount,
-  });
+  const router = useRouter();
+  // The hosts changed the guest code. On their own laptop the page comes back with the new one, still in full screen.
+  // Anywhere else it asks for it.
+  const renew = useCallback(() => router.refresh(), [router]);
+  const show = useLiveShow(
+    event.slug,
+    accessKey,
+    {
+      locked: !isRevealed(event, new Date(serverTime)),
+      revealAt: event.revealAt,
+      isActive: event.isActive,
+      mediaCount: event.mediaCount,
+    },
+    renew,
+  );
   const { paused, idle, togglePause } = useRemoteControl(show.advance);
   useWakeLock();
 

@@ -1,5 +1,5 @@
 {
-  "name": "snapvault",
+  "name": "vowcam",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -23,6 +23,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
+    "order": "tsx --conditions=react-server scripts/order.ts",
     "brand:images": "tsx --conditions=react-server scripts/brand-images.ts"
   },
   "dependencies": {

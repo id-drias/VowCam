@@ -80,7 +80,7 @@ test('photos stay locked behind a countdown, then develop for a guest who is wai
 });
 
 test('an approved photo reaches the projector, and a hidden one leaves it', async ({ browser }) => {
-  const event = await createEvent(host, { mode: 'Open album', approve: true });
+  const event = await createEvent(host, { mode: 'Open Hub Mode', approve: true });
   const screen = await newHostPage(browser);
   await screen.goto(event.guestPath.replace('?', '/live?'));
   await expect(screen.getByText('Scan to take photos').first()).toBeVisible();
@@ -121,7 +121,7 @@ const SPOILED: [name: string, spoil: (screen: Page) => Promise<unknown>][] = [
 for (const [name, spoil] of SPOILED) {
   test(`a clip that ${name} on the projector does not hold up the show`, async ({ browser }) => {
     test.setTimeout(120_000);
-    const event = await createEvent(host, { mode: 'Open album', pass: '€39' });
+    const event = await createEvent(host, { mode: 'Open Hub Mode', pass: '€39' });
     const { context, page } = await newPhone(browser);
     await openCamera(page, event, 'Uncle Karim');
     const picture = (background: string) => sharp({ create: { width: 800, height: 600, channels: 3, background } }).jpeg().toBuffer();
@@ -156,8 +156,8 @@ for (const [name, spoil] of SPOILED) {
   });
 }
 
-test('a Pro album takes uploads, clips and voice notes, and gives them all back in one ZIP', async ({ browser }) => {
-  const event = await createEvent(host, { mode: 'Open album', pass: '€69', title: unique('Léa & Samir') });
+test('an album with the top pass takes uploads, clips and voice notes, and gives them all back in one ZIP', async ({ browser }) => {
+  const event = await createEvent(host, { mode: 'Open Hub Mode', pass: '€69', title: unique('Léa & Samir') });
   const folder = event.title.replace(' & ', ' ');
   const { context, page } = await newPhone(browser);
   await openCamera(page, event, 'DJ Mehdi');
@@ -209,7 +209,7 @@ test('a Pro album takes uploads, clips and voice notes, and gives them all back 
 });
 
 test('the host clears out many photos at once', async ({ browser }) => {
-  const event = await createEvent(host, { mode: 'Open album' });
+  const event = await createEvent(host, { mode: 'Open Hub Mode' });
   const { context, page } = await newPhone(browser);
   await openCamera(page, event, 'Tom');
   await shoot(page, 4);
@@ -255,12 +255,14 @@ test('signs follow the words and come out as real files', async () => {
   await expect.poll(() => preview.getAttribute('src')).not.toBe(before);
 
   await host.getByLabel('Language').selectOption('fr');
+  await expect(host.getByLabel('Short text')).toHaveValue(/^Ce soir, c’est vous/);
+  await host.getByText('Welcome sign', { exact: true }).click();
   await expect(host.getByLabel('Welcome line')).toHaveValue('Soyez nos photographes ce soir');
   await host.getByLabel('Language').selectOption('en');
   await expect(host.getByLabel('Heading')).toHaveValue('Karim & Amélie');
 
-  for (const [style, start] of [['Film strip cards', '%PDF-'], ['Acrylic sign', '%PDF-']] as const) {
-    await host.getByText(style).click();
+  for (const [style, start] of [['Table card', '%PDF-'], ['Place card', '%PDF-'], ['Welcome sign', '%PDF-'], ['Film strip cards', '%PDF-'], ['Acrylic sign', '%PDF-']] as const) {
+    await host.getByText(style, { exact: true }).click();
     const [file] = await Promise.all([host.waitForEvent('download'), host.getByRole('link', { name: 'Download PDF' }).click()]);
     expect(file.suggestedFilename()).toBe(`${name} ${style}.pdf`);
     expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe(start);

@@ -9,6 +9,8 @@ interface SignDetails {
 }
 
 export interface SignWords {
+  /** For the square cards. The line breaks are printed. */
+  invite: string;
   message: string;
   /** One instruction per line. */
   steps: (details: SignDetails) => string;
@@ -20,6 +22,7 @@ const lines = (...steps: string[]) => steps.join('\n');
 /** Starting text for printed signs. Hosts can rewrite all of it. */
 export const SIGN_WORDS: Record<Locale, SignWords> = {
   en: {
+    invite: lines('Tonight, you’re', 'the photographer.', 'Scan, then shoot.'),
     message: 'Be our photographer tonight',
     steps: ({ shots, uploads, develops }) =>
       lines(
@@ -34,6 +37,7 @@ export const SIGN_WORDS: Record<Locale, SignWords> = {
     code: 'Code',
   },
   fr: {
+    invite: lines('Ce soir, c’est vous', 'le photographe.', 'Scannez, déclenchez.'),
     message: 'Soyez nos photographes ce soir',
     steps: ({ shots, uploads, develops }) =>
       lines(
@@ -48,6 +52,7 @@ export const SIGN_WORDS: Record<Locale, SignWords> = {
     code: 'Code',
   },
   es: {
+    invite: lines('Esta noche, las fotos', 'las haces tú.', 'Escanea y dispara.'),
     message: 'Esta noche los fotógrafos sois vosotros',
     steps: ({ shots, uploads, develops }) =>
       lines(
@@ -64,6 +69,7 @@ export const SIGN_WORDS: Record<Locale, SignWords> = {
     code: 'Código',
   },
   ar: {
+    invite: lines('الليلة أنتم', 'المصوّرون.', 'امسحوا الرمز وصوّروا.'),
     message: 'كونوا مصوّري هذه الليلة',
     steps: ({ shots, uploads, develops }) =>
       lines(

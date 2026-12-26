@@ -1,17 +1,20 @@
 import { complete, join, putFile, RefusedError, reserve, UnreachableError, type Credentials } from '@/client/guest/api';
 import { announce } from './channel';
-import { getFiles, getSession, listQueue, markReserved, patchItem, removeFromQueue, saveSession, type QueuedFiles, type QueuedItem, type StoredSession } from './db';
+import { forgetToken, getFiles, getSession, holdItem, listQueue, markReserved, patchItem, removeFromQueue, saveSession, type QueuedFiles, type QueuedItem, type StoredSession } from './db';
 
 /** Answers that will not change by asking again. Everything else is retried. */
-const FINAL = new Set(['shot_limit', 'paused', 'blocked', 'not_allowed', 'bad_file', 'not_found', 'code_required']);
+const FINAL = new Set(['shot_limit', 'paused', 'blocked', 'not_allowed', 'bad_file', 'too_long', 'not_found']);
 
-/** The event has no room, but the hosts can make some with a bigger pass. These wait for that, however long it takes. */
-const NO_ROOM = new Set<string | null>(['roll_full', 'event_full']);
+/**
+ * The event has no room, but the hosts can make some. Or they changed the guest code, and this phone has yet to scan the
+ * new one. These wait for that, however long it takes.
+ */
+const ON_HOLD = new Set<string | null>(['roll_full', 'storage_full', 'guest_full', 'event_full', 'code_required']);
 const LOOK_FOR_ROOM_MS = 5 * 60_000;
 
 /** Refused for now. Once the server has booked the shot there is room for it, whatever was said before. */
 export const isOnHold = (item: Pick<QueuedItem, 'state' | 'reason' | 'reserved'>): boolean =>
-  item.state === 'waiting' && !item.reserved && NO_ROOM.has(item.reason);
+  item.state === 'waiting' && !item.reserved && ON_HOLD.has(item.reason);
 
 const PARALLEL = 2;
 const MAX_STRANGE_FAILURES = 10;
@@ -45,6 +48,8 @@ async function exclusively(work: () => Promise<void>): Promise<void> {
 async function drain(force: boolean): Promise<void> {
   const startedAt = Date.now();
   const tried = new Set<string>();
+  /** Items that get a second go in this run, because this phone only had to join again. */
+  const rejoined = new Set<string>();
   let offline = false;
 
   const next = async (): Promise<QueuedItem | undefined> => {
@@ -73,6 +78,10 @@ async function drain(force: boolean): Promise<void> {
       } catch (error) {
         offline ||= error instanceof UnreachableError;
         await postpone(item, error);
+        if (error instanceof RefusedError && error.code === 'session_required' && !rejoined.has(item.clientId)) {
+          rejoined.add(item.clientId);
+          tried.delete(item.clientId);
+        }
         announce({ type: 'idle', clientId: item.clientId });
       }
       announce({ type: 'changed' });
@@ -88,8 +97,10 @@ async function send(item: QueuedItem): Promise<void> {
   try {
     await deliver(item, files, credentials);
   } catch (error) {
-    // Drop the token and join again on the next try.
-    if (error instanceof RefusedError && error.code === 'session_required') await forgetToken(item.eventId, credentials.token);
+    // Either way the server does not know this token. Without it, the next try joins again.
+    if (error instanceof RefusedError && (error.code === 'session_required' || error.code === 'code_required')) {
+      await forgetToken(item.eventId, credentials.token);
+    }
     throw error;
   }
 }
@@ -122,12 +133,6 @@ async function deliver(item: QueuedItem, files: QueuedFiles, credentials: Creden
   if (thumbnail && files.thumbnail) await putFile(thumbnail, files.thumbnail).catch(ignoreRefusal);
   if (clean && files.clean) await putFile(clean, files.clean);
   await complete(item.slug, booking.mediaId, credentials);
-}
-
-/** The server no longer knows this phone. A token that arrived in the meantime is left alone. */
-async function forgetToken(eventId: string, token: string | null | undefined): Promise<void> {
-  const session = await getSession(eventId);
-  if (session?.token && session.token === token) await saveSession({ ...session, token: null });
 }
 
 function ignoreRefusal(error: unknown): void {
@@ -175,19 +180,24 @@ async function firstPhotoAt(eventId: string): Promise<string | null> {
 async function postpone(item: QueuedItem, error: unknown): Promise<void> {
   const attempts = item.attempts + 1;
   if (error instanceof RefusedError) {
-    if (NO_ROOM.has(error.code)) {
+    if (ON_HOLD.has(error.code)) {
       // Not counted as a failed attempt, or a long party would use them all up.
-      await patchItem(item.clientId, { reason: error.code, nextAttemptAt: Date.now() + LOOK_FOR_ROOM_MS });
+      await holdItem(item, error.code, Date.now() + LOOK_FOR_ROOM_MS);
       return;
     }
-    if (FINAL.has(error.code) || attempts >= MAX_STRANGE_FAILURES) {
+    if (error.code === 'session_required') {
+      await patchItem(item.clientId, { reason: null, nextAttemptAt: 0 });
+      return;
+    }
+    const refusals = (item.refusals ?? 0) + 1;
+    if (FINAL.has(error.code) || refusals >= MAX_STRANGE_FAILURES) {
       await patchItem(item.clientId, { state: 'rejected', reason: error.code, attempts });
       return;
     }
     const wait = error.retryAfterSeconds ? error.retryAfterSeconds * 1000 : retryDelay(attempts);
-    await patchItem(item.clientId, { attempts, nextAttemptAt: Date.now() + wait });
+    await patchItem(item.clientId, { reason: null, attempts, refusals, nextAttemptAt: Date.now() + wait });
     return;
   }
   if (!(error instanceof UnreachableError)) console.error('[queue]', error);
-  await patchItem(item.clientId, { attempts, nextAttemptAt: Date.now() + retryDelay(attempts) });
+  await patchItem(item.clientId, { reason: null, attempts, nextAttemptAt: Date.now() + retryDelay(attempts) });
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { call } from '@/client/guest/api';
+import { call, isShutOut } from '@/client/guest/api';
 import type { LiveResponse } from '@/lib/media-view';
 import { randomFrom } from '@/client/film/develop';
 import { addToPlaylist, EMPTY_PLAYLIST, nextSlide, putBack, removeFromPlaylist, type Playlist, type Slide } from './playlist';
@@ -72,7 +72,7 @@ export interface LiveShow extends Pick<ShowState, 'previous' | 'current' | 'upco
 }
 
 /** Keeps the projector in step with the party: new photos in, hidden photos out, links renewed. */
-export function useLiveShow(slug: string, accessKey: string | null, initial: LiveEvent): LiveShow {
+export function useLiveShow(slug: string, accessKey: string | null, initial: LiveEvent, onShutOut: () => void): LiveShow {
   const [state, dispatch] = useReducer(reduce, { playlist: EMPTY_PLAYLIST, previous: null, current: null, upcoming: null });
   const { previous, current, upcoming } = state;
   const [event, setEvent] = useState<LiveEvent>(initial);
@@ -100,10 +100,11 @@ export function useLiveShow(slug: string, accessKey: string | null, initial: Liv
       setClockOffset(new Date(answer.serverTime).getTime() - (askedAt + Date.now()) / 2);
       setEvent(answer);
       dispatch({ type: 'answer', answer, isFirst, isWhole: !since, seed: newSeed() });
-    } catch {
+    } catch (error) {
+      if (isShutOut(error)) onShutOut();
       // No connection: the show goes on with the photos it has.
     }
-  }, [accessKey, slug]);
+  }, [accessKey, onShutOut, slug]);
 
   useEffect(() => {
     const first = setTimeout(() => void check(), 0);

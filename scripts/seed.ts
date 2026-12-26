@@ -117,7 +117,6 @@ async function addGuests(event: EventRow, names: (string | null)[]): Promise<str
     return { id, eventId: event.id, displayName, tokenHash: issueGuestToken(id).tokenHash };
   });
   await db.insert(guestSessions).values(rows);
-  await db.update(events).set({ guestCount: rows.length }).where(eq(events.id, event.id));
   return rows.map((row) => row.id);
 }
 
@@ -133,6 +132,8 @@ interface DemoItem {
   capturedAt: Date;
   flags?: { isApproved?: boolean; isHidden?: boolean; isFeatured?: boolean };
 }
+
+const storedBytes = (item: DemoItem) => item.original.length + (item.thumbnail?.length ?? 0);
 
 async function addMedia(event: EventRow, items: DemoItem[]): Promise<void> {
   const db = await getDb();
@@ -157,6 +158,7 @@ async function addMedia(event: EventRow, items: DemoItem[]): Promise<void> {
       originalFilename: `demo.${extension}`,
       mimeType: item.mimeType,
       sizeBytes: item.original.length,
+      storedBytes: storedBytes(item),
       width: item.width ?? null,
       height: item.height ?? null,
       durationMs: item.durationMs ?? null,
@@ -165,11 +167,13 @@ async function addMedia(event: EventRow, items: DemoItem[]): Promise<void> {
       ...item.flags,
     });
   }
-  await db.update(events).set({ mediaCount: items.length }).where(eq(events.id, event.id));
+  const total = items.reduce((sum, item) => sum + storedBytes(item), 0);
+  const senders = new Set(items.map((item) => item.guestId));
+  await db.update(events).set({ mediaCount: items.length, storageBytes: total, guestCount: senders.size }).where(eq(events.id, event.id));
   // Shot counters on the guests' phones match what they sent.
-  for (const guestId of new Set(items.map((item) => item.guestId))) {
+  for (const guestId of senders) {
     const shotsUsed = items.filter((item) => item.guestId === guestId && item.kind !== 'AUDIO').length;
-    await db.update(guestSessions).set({ shotsUsed }).where(eq(guestSessions.id, guestId));
+    await db.update(guestSessions).set({ shotsUsed, hasPlace: true }).where(eq(guestSessions.id, guestId));
   }
 }
 

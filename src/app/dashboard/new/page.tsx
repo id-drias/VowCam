@@ -22,7 +22,7 @@ export default function NewEventPage({ searchParams }: PageProps<'/dashboard/new
 }
 
 async function NewEventForm({ searchParams }: Pick<PageProps<'/dashboard/new'>, 'searchParams'>) {
-  const { values, pass, path } = readHandOff(await searchParams);
+  const { values, pass, locale, path } = readHandOff(await searchParams);
   await requireHost(path);
   return (
     <EventForm
@@ -31,6 +31,7 @@ async function NewEventForm({ searchParams }: Pick<PageProps<'/dashboard/new'>, 
       action={createEventAction}
       initial={values}
       pass={pass}
+      locale={locale}
       tier="free"
       submitLabel="Create event"
       pendingLabel="Creating your event"

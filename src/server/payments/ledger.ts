@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, type SQL } from 'drizzle-orm';
 import { isUpgrade, PLANS, type Tier } from '@/lib/plans';
 import { getDb, schema, type Transaction } from '@/server/db';
 import type { PaymentRow } from '@/server/db/schema';
@@ -37,6 +37,10 @@ async function applyOrders(tx: Transaction, eventId: string): Promise<PaymentRow
     .where(and(eq(payments.eventId, eventId), eq(payments.status, 'paid')))
     .orderBy(payments.paidAt);
   const { tier, used, unneeded } = passFromOrders(paid);
+  for (const order of paid) {
+    const boughtNothing = unneeded.includes(order);
+    if (order.boughtNothing !== boughtNothing) await tx.update(payments).set({ boughtNothing }).where(eq(payments.id, order.id));
+  }
   await tx
     .update(events)
     .set({
@@ -56,8 +60,14 @@ export interface PaidResult {
   unneeded: PaymentRow[];
 }
 
+/** What Stripe knows better than we do: codes lower the price, and the billing address comes last. */
+export interface PaidFacts {
+  amountCents?: number | null;
+  country?: string | null;
+}
+
 /** Safe to call any number of times: the webhook and the return page both do. */
-export async function markPaid(checkoutId: string, paymentId: string | null): Promise<PaidResult | null> {
+export async function markPaid(checkoutId: string, paymentId: string | null, { amountCents, country }: PaidFacts = {}): Promise<PaidResult | null> {
   const db = await getDb();
   return db.transaction(async (tx) => {
     const [payment] = await tx.select().from(payments).where(eq(payments.checkoutId, checkoutId)).for('update');
@@ -68,7 +78,7 @@ export async function markPaid(checkoutId: string, paymentId: string | null): Pr
 
     const [updated] = await tx
       .update(payments)
-      .set({ status: 'paid', paymentId, paidAt: new Date() })
+      .set({ status: 'paid', paymentId, paidAt: new Date(), amountCents: amountCents ?? payment.amountCents, buyerCountry: country ?? null, boughtNothing: payment.eventId === null })
       .where(eq(payments.id, payment.id))
       .returning();
     const unneeded = payment.eventId ? await applyOrders(tx, payment.eventId) : [updated!];
@@ -76,15 +86,23 @@ export async function markPaid(checkoutId: string, paymentId: string | null): Pr
   });
 }
 
-export async function markRefunded(paymentId: string): Promise<void> {
+/** By Stripe's id for the payment. A partial refund settles an order only if the buyer has withdrawn from it. */
+export async function markRefunded(paymentId: string, isPartial = false): Promise<PaymentRow | null> {
+  return takeBack(and(eq(payments.paymentId, paymentId), isPartial ? isNotNull(payments.withdrawnAt) : undefined)!);
+}
+
+export const endOrder = (orderId: string): Promise<PaymentRow | null> => takeBack(eq(payments.id, orderId));
+
+async function takeBack(which: SQL): Promise<PaymentRow | null> {
   const db = await getDb();
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [payment] = await tx
       .update(payments)
       .set({ status: 'refunded', refundedAt: new Date() })
-      .where(and(eq(payments.paymentId, paymentId), eq(payments.status, 'paid'), isNull(payments.refundedAt)))
+      .where(and(which, eq(payments.status, 'paid'), isNull(payments.refundedAt)))
       .returning();
     if (payment?.eventId) await applyOrders(tx, payment.eventId);
+    return payment ?? null;
   });
 }
 

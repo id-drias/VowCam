@@ -40,8 +40,10 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   allowedDevOrigins: isDev ? devOrigins() : undefined,
   serverExternalPackages: ['@electric-sql/pglite', 'pg', 'sharp', 'harfbuzzjs'],
+  // Both draw text, with fonts they read from disk. The keys are globs, so the brackets need their backslashes.
   outputFileTracingIncludes: {
-    '/api/host/events/[id]/print': ['./assets/fonts/**/*', './node_modules/harfbuzzjs/dist/harfbuzz.wasm'],
+    '/api/host/events/\\[id\\]/print': ['./assets/fonts/**/*', './node_modules/harfbuzzjs/dist/harfbuzz.wasm'],
+    '/api/e/\\[slug\\]/card': ['./assets/fonts/**/*', './node_modules/harfbuzzjs/dist/harfbuzz.wasm'],
   },
   turbopack: {
     rules: {

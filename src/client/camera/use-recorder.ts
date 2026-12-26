@@ -31,11 +31,15 @@ function pickType(kind: 'video' | 'audio'): string | undefined {
 /** Records until stopped or until the limit, then hands over one finished clip. */
 export function useRecorder(kind: 'video' | 'audio', maxSeconds: number, onDone: (recording: Recording) => void): Recorder {
   const recorder = useRef<MediaRecorder | null>(null);
+  /** The encoder may need seconds to finish after this. They are not part of the clip. */
+  const stoppedAt = useRef<number | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
 
   const stop = useCallback(() => {
-    if (recorder.current?.state === 'recording') recorder.current.stop();
+    if (recorder.current?.state !== 'recording') return;
+    stoppedAt.current = performance.now();
+    recorder.current.stop();
   }, []);
 
   useEffect(() => {
@@ -62,20 +66,26 @@ export function useRecorder(kind: 'video' | 'audio', maxSeconds: number, onDone:
       const chunks: Blob[] = [];
       const began = performance.now();
       const startedOn = new Date();
-      next.ondataavailable = (event) => event.data.size > 0 && chunks.push(event.data);
+      next.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+        // Browsers slow timers down in a page nobody is looking at, but not these, which come every second.
+        if (performance.now() - began >= maxSeconds * 1000) stop();
+      };
       next.onstop = () => {
+        // A phone that sleeps in the middle stops the recording but not the clock, so the clock is capped.
         recorder.current = null;
         setStartedAt(null);
         setElapsedMs(0);
         const mimeType = next.mimeType || type || `${kind}/mp4`;
         const blob = new Blob(chunks, { type: mimeType });
-        if (blob.size > 0) onDone({ blob, mimeType, durationMs: Math.round(performance.now() - began), startedAt: startedOn });
+        if (blob.size > 0) onDone({ blob, mimeType, durationMs: Math.round(Math.min((stoppedAt.current ?? performance.now()) - began, maxSeconds * 1000)), startedAt: startedOn });
       };
       recorder.current = next;
+      stoppedAt.current = null;
       next.start(1000);
       setStartedAt(began);
     },
-    [kind, onDone],
+    [kind, maxSeconds, onDone, stop],
   );
 
   return { recording: startedAt !== null, elapsedMs, start, stop };

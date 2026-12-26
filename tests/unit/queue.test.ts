@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addToQueue, finishRaw, getFiles, getSession, listQueue, patchItem, queueDb, saveSession, type QueuedItem } from '@/client/queue/db';
+import { addToQueue, finishRaw, getFiles, getSession, listQueue, patchItem, queueDb, saveSession, storeNewKey, type QueuedItem } from '@/client/queue/db';
 import { isOnHold, retryDelay, syncQueue } from '@/client/queue/sync';
 
 const EVENT = 'event-1';
@@ -11,7 +11,7 @@ function fakeServer() {
   const server = {
     online: true,
     requests: [] as string[],
-    joins: [] as { capturedAt?: string }[],
+    joins: [] as { capturedAt?: string; key?: string }[],
     /** A token this server no longer recognises. */
     forgotten: null as null | string,
     bookings: new Map<string, { mediaId: string; done: boolean }>(),
@@ -198,7 +198,7 @@ describe('the upload queue', () => {
     expect(server.requests).toEqual([]);
   });
 
-  it('holds photos while the trial roll is full and sends them once the host has upgraded', async () => {
+  it('holds photos while the free album is full and sends them once the host has upgraded', async () => {
     const ids = [await shoot({ createdAt: Date.now() - 1000 }), await shoot({ createdAt: Date.now() - 1000 })];
     server.refuse = (path) => (path.endsWith('/uploads') ? { status: 403, error: 'roll_full' } : null);
     // A party's worth of tries must not wear the photos out.
@@ -233,6 +233,70 @@ describe('the upload queue', () => {
     await syncQueue({ force: true });
     expect(await listQueue()).toEqual([]);
     expect((await getSession(EVENT))?.token).toBe('fresh-token');
+  });
+
+  it.each(['storage_full', 'guest_full'])('holds photos while there is no storage left (%s)', async (error) => {
+    await shoot();
+    server.refuse = (path) => (path.endsWith('/uploads') ? { status: 403, error } : null);
+    for (let i = 0; i < 12; i++) await syncQueue({ force: true });
+    expect((await listQueue()).map(isOnHold)).toEqual([true]);
+    server.refuse = null;
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+  });
+
+  it('gives up on a clip that is too long, and keeps it on the phone', async () => {
+    const clientId = await shoot({ kind: 'VIDEO' });
+    server.refuse = (path) => (path.endsWith('/complete') ? { status: 422, error: 'too_long' } : null);
+    await syncQueue();
+    expect(await listQueue()).toMatchObject([{ state: 'rejected', reason: 'too_long' }]);
+    expect(await getFiles(clientId)).toBeDefined();
+  });
+
+  it('holds photos when the hosts change the guest code, and sends them once the new one is scanned', async () => {
+    // One had been booked already. That booking went with the old code.
+    await shoot({ reserved: true });
+    await shoot();
+    server.refuse = () => ({ status: 403, error: 'code_required' });
+    for (let i = 0; i < 12; i++) await syncQueue({ force: true });
+    const held = await listQueue();
+    expect(held).toHaveLength(2);
+    for (const item of held) expect([isOnHold(item), item.reason]).toEqual([true, 'code_required']);
+
+    // Scanning the new code opens the page, which stores it. The server has forgotten the old token.
+    server.refuse = null;
+    server.forgotten = 'token';
+    await storeNewKey(EVENT, 'NEWC0D');
+    expect((await listQueue()).map(isOnHold)).toEqual([false, false]);
+    await syncQueue();
+    expect(await listQueue()).toEqual([]);
+    expect(server.joins).toMatchObject([{ key: 'NEWC0D' }]);
+  });
+
+  it('does not give up on a photo that waited hours for signal because the phone has to join again', async () => {
+    const clientId = await shoot();
+    server.online = false;
+    for (let i = 0; i < 20; i++) await syncQueue({ force: true });
+    expect((await listQueue())[0]!.attempts).toBe(20);
+    server.online = true;
+    server.forgotten = 'token';
+    await syncQueue({ force: true });
+    expect(await listQueue()).toEqual([]);
+    expect([...server.bookings.keys()]).toEqual([clientId]);
+  });
+
+  it('counts no shot twice when the server forgets its bookings', async () => {
+    const used = async () => (await getSession(EVENT))!.shotsUsed + (await listQueue()).filter((item) => !item.reserved).length;
+    await Promise.all(Array.from({ length: 3 }, () => shoot()));
+    server.refuse = (path) => (path.startsWith('https://bucket/') ? { status: 403, error: 'no' } : null);
+    await syncQueue();
+    expect((await listQueue()).every((item) => item.reserved)).toBe(true);
+    expect(await used()).toBe(3);
+
+    server.refuse = () => ({ status: 403, error: 'code_required' });
+    await syncQueue({ force: true });
+    expect((await listQueue()).some((item) => item.reserved)).toBe(false);
+    expect(await used()).toBe(3);
   });
 
   it('waits as long as the server asks when it is busy', async () => {

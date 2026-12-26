@@ -1,5 +1,6 @@
 import { pageCanvas } from '@/client/film/film-lab';
 import { encode, shrink } from '@/client/film/process-shot';
+import { readDuration } from '@/lib/media-duration';
 import { baseMimeType, kindOf, MAX_BYTES, type MediaKind } from '@/lib/media-rules';
 import { scrubContainer, scrubJpeg, scrubVideo } from './metadata';
 
@@ -15,7 +16,7 @@ export interface PreparedFile {
 }
 
 export class FileProblem extends Error {
-  constructor(readonly problem: 'unsupported' | 'too_big') {
+  constructor(readonly problem: 'unsupported' | 'too_big' | 'too_long') {
     super(problem);
   }
 }
@@ -40,9 +41,15 @@ export async function prepareFile(file: File): Promise<PreparedFile> {
     thumbnail: preview?.thumbnail ?? null,
     width: preview?.width ?? null,
     height: preview?.height ?? null,
-    durationMs: preview?.durationMs ?? null,
+    durationMs: kind === 'VIDEO' ? await clipLength(bytes, mimeType, preview) : null,
     takenAt: takenAt ?? (file.lastModified ? new Date(file.lastModified) : null),
   };
+}
+
+/** The file's own word comes first, as on the server. The player's helps with files that do not say. */
+async function clipLength(bytes: Uint8Array, mimeType: string, preview: Preview | null): Promise<number | null> {
+  const read = async (start: number, length: number) => bytes.subarray(start, start + length);
+  return (await readDuration(read, bytes.length, mimeType)) ?? preview?.durationMs ?? null;
 }
 
 function guessType(name: string): string {

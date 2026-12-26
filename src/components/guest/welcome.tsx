@@ -111,5 +111,6 @@ function messageFor(problem: string, t: GuestStrings): { title: string; text: st
   if (problem === 'closed' || problem === 'paused') return { title: t.closedTitle, text: t.closedText };
   if (problem === 'blocked') return { title: t.blockedTitle, text: t.blockedText };
   if (problem === 'event_full') return { title: t.fullTitle, text: t.fullText };
+  if (problem === 'code_required') return { title: t.codeTitle, text: t.codeText };
   return { title: t.noSignal, text: null };
 }

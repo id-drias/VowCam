@@ -7,6 +7,8 @@ IBM Plex Sans Arabic: Copyright 2019 IBM Corp. All rights reserved.
 Jost: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
 Special Gothic Expanded One: Copyright 2022 The Special-Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic)
 Special Gothic: Copyright 2023 The Special Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic/)
+Forum: Copyright 2011 Denis Masharov (denis.masharov@gmail.com)
+Instrument Sans: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 
 
 -----------------------------------------------------------

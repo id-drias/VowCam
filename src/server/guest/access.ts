@@ -42,17 +42,20 @@ type KeyCheck = { opens: true } | { opens: false; retryAfterSeconds?: number };
 /**
  * The only place a code is checked. Wrong ones are counted, and past the limit
  * the right one has to wait too: otherwise a script could keep trying until one
- * opens. Phones that have already joined never get here.
+ * opens. Phones that have already joined never get here, unless they are blocked.
  */
 export async function tryKey(
-  event: Pick<EventRow, 'id' | 'requireJoinCode' | 'joinCode'>,
+  event: Pick<EventRow, 'id' | 'requireJoinCode' | 'joinCode' | 'retiredCodes'>,
   key: unknown,
   headers: Headers,
 ): Promise<KeyCheck> {
   if (!event.requireJoinCode) return { opens: true };
   if (typeof key !== 'string' || key === '') return { opens: false };
   const guesses = `code:${event.id}:${clientNetwork(headers)}`;
-  const right = normalizeCode(key) === event.joinCode;
+  const given = normalizeCode(key);
+  const right = given === event.joinCode;
+  // Once right, now replaced. A projector asks every five seconds, and would soon lock out the whole venue.
+  if (!right && event.retiredCodes.includes(given)) return { opens: false };
   const { allowed, retryAfterSeconds } = right ? await checkLimit(guesses, WRONG_CODES.limit) : await countWrongCode(guesses);
   if (!allowed) return { opens: false, retryAfterSeconds };
   return { opens: right };
@@ -76,19 +79,21 @@ type Access = { event: EventRow; guest: GuestSessionRow | null; denied?: undefin
 
 /**
  * Gate for every guest endpoint. A device token or the code from the QR opens
- * the event. The token comes in a header from the background uploader and in a
+ * the event. A blocked phone's token does not: it needs the code like a
+ * stranger, so a new code shuts it out. The token comes in a header from the background uploader and in a
  * cookie from ordinary page requests.
  */
-export async function enterEvent(request: Request, slug: string): Promise<Access> {
+export async function enterEvent(request: Request, slug: string, key: string | null = request.headers.get('x-event-key')): Promise<Access> {
   const event = await getEventBySlug(slug);
   if (!event) return { denied: guestError('not_found') };
 
   const bearer = request.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
   const guest = await findGuest(event.id, bearer ?? readCookie(request, guestCookieName(event.id)));
-  if (guest) return { event, guest };
+  if (guest && !guest.isBlocked) return { event, guest };
 
-  const check = await tryKey(event, request.headers.get('x-event-key'), request.headers);
-  return check.opens ? { event, guest: null } : { denied: keyRefused(check) };
+  const check = await tryKey(event, key, request.headers);
+  if (check.opens) return { event, guest };
+  return { denied: guest ? guestError('blocked') : keyRefused(check) };
 }
 
 type GuestAccess = { event: EventRow; guest: GuestSessionRow; denied?: undefined } | { denied: Response };

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectNoPageErrors, newHostPage } from './helpers';
+import { expectNoPageErrors, newHostPage, orderAndPay } from './helpers';
 
 const day = `${new Date().getFullYear() + 1}-06-12`;
 /** The address the website's "Create Your Event" opens. */
@@ -22,7 +22,7 @@ async function openLink(page: Page, link: string): Promise<void> {
 async function expectFilledIn(page: Page, title: string): Promise<void> {
   await expect(page.getByLabel('Names or event title')).toHaveValue(title);
   await expect(page.getByLabel('Date', { exact: true })).toHaveValue(day);
-  await expect(page.getByRole('radio', { name: /Open album/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Open Hub Mode/ })).toBeChecked();
 }
 
 test('details from the website survive signing in, and the chosen pass comes next', async ({ browser }) => {
@@ -33,11 +33,19 @@ test('details from the website survive signing in, and the chosen pass comes nex
   await expectFilledIn(page, title);
 
   await page.getByRole('button', { name: 'Create event' }).click();
-  await expect(page.getByText('You chose the Pro pass')).toBeVisible();
-  await page.getByRole('button', { name: 'Upgrade for €69' }).click();
-  await page.getByRole('button', { name: 'Pretend to pay' }).click();
-  await expect(page.getByText('Payment received')).toBeVisible();
-  await expect(page.getByText('You chose the Pro pass')).toBeHidden();
+  await expect(page.getByText('You chose the Weekend Estate pass')).toBeVisible();
+  await page.getByRole('link', { name: 'Upgrade for €69' }).click();
+  await orderAndPay(page, '€69');
+  await expect(page.getByText('You chose the Weekend Estate pass')).toBeHidden();
+  await page.close();
+});
+
+test('somebody who read the website in French pays in French, whatever their browser speaks', async ({ browser }) => {
+  const page = await newHostPage(browser);
+  await page.goto(`${fromWebsite(`Léa & Tom ${Date.now()}`, 'pro')}&lang=fr`);
+  await openLink(page, await askForLink(page));
+  await page.getByRole('button', { name: 'Create event' }).click();
+  await expect(page.getByText('Vous avez choisi la formule Week-end au domaine')).toBeVisible();
   await page.close();
 });
 
@@ -71,7 +79,7 @@ test('a pass chosen after asking for a sign-in link is not forgotten', async ({ 
   await askForLink(page);
   await page.getByRole('banner').getByRole('link').click();
   await page.waitForURL(/\/$/);
-  await page.getByRole('region', { name: 'Pro pass' }).getByRole('link', { name: 'Set up your event' }).click();
+  await page.getByRole('region', { name: 'Weekend Estate' }).getByRole('link', { name: 'Set up your event' }).click();
   await page.waitForURL(/\/sign-in\?next=.*pro/);
   await openLink(page, await askForLink(page));
   await page.waitForURL('**/dashboard/new?pass=pro');

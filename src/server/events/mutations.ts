@@ -1,16 +1,19 @@
 import 'server-only';
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { isRevealed } from '@/lib/event-rules';
 import { readableCode } from '@/lib/ids';
 import { PLANS } from '@/lib/plans';
 import { SLUG_MAX } from '@/lib/slug';
 import { getDb, schema } from '@/server/db';
 import { isUniqueViolation } from '@/server/db/errors';
 import type { EventRow } from '@/server/db/schema';
+import { dropBookings } from '@/server/guest/uploads';
 import { closeCheckouts } from '@/server/payments';
-import { getStorage } from '@/server/storage';
+import { noteDropped, removeFiles } from '@/server/media/files';
+import { settleReports, tellReporters } from '@/server/media/reports';
 import type { EventInput } from './input';
 
-const { events, mediaItems } = schema;
+const { events, guestSessions, mediaItems, payments, reports } = schema;
 
 export type SaveResult = { ok: true; event: EventRow } | { ok: false; field: string; message: string };
 
@@ -35,8 +38,10 @@ export async function updateEvent(event: EventRow, input: EventInput): Promise<S
       .update(events)
       .set({
         ...input,
-        // A perk of the Pro pass; the form hides it for everyone else.
+        // A perk of the top pass; the form hides it for everyone else.
         keepOriginals: input.keepOriginals && PLANS[event.tier].keepOriginals,
+        // A new time to develop is news again when it comes. One that has passed already is not.
+        ...(input.revealAt?.getTime() !== event.revealAt?.getTime() && { readyToldAt: isRevealed(input) ? new Date() : null }),
         updatedAt: new Date(),
       })
       .where(eq(events.id, event.id))
@@ -71,13 +76,49 @@ export async function setEventActive(eventId: string, isActive: boolean): Promis
     .where(eq(events.id, eventId));
 }
 
+const RETIRED_CODES_KEPT = 20;
+
+/**
+ * Replaces a guest code that got into the wrong hands. Guests whose photos have arrived stay in. Every other phone needs
+ * the new code, and keeps what it has not sent until it has one.
+ */
+export async function changeGuestCode(event: Pick<EventRow, 'id' | 'joinCode' | 'retiredCodes'>): Promise<string> {
+  const retired = [event.joinCode, ...event.retiredCodes].slice(0, RETIRED_CODES_KEPT);
+  let joinCode = readableCode();
+  while (retired.includes(joinCode)) joinCode = readableCode();
+
+  const db = await getDb();
+  // The code first: from here on nobody can join with the old one.
+  await db.update(events).set({ joinCode, retiredCodes: retired, updatedAt: new Date() }).where(eq(events.id, event.id));
+
+  // A phone that books in this very moment is still there afterwards. It goes the next time round.
+  for (let round = 0; round < 5 && (await sendStrangersAway(event.id)); round++);
+  return joinCode;
+}
+
+/** Forgets phones that have sent nothing. Returns whether there were any. */
+async function sendStrangersAway(eventId: string): Promise<boolean> {
+  const db = await getDb();
+  const strangers = and(eq(guestSessions.eventId, eventId), eq(guestSessions.hasPlace, false), eq(guestSessions.isBlocked, false));
+  const leaving = (await db.select({ id: guestSessions.id }).from(guestSessions).where(strangers)).map((guest) => guest.id);
+  if (leaving.length === 0) return false;
+  await dropBookings(eventId, leaving);
+  await db.transaction(async (tx) => {
+    // Locked first, so that a file booked or finished just now is seen, and its sender stays.
+    await tx.select({ id: guestSessions.id }).from(guestSessions).where(inArray(guestSessions.id, leaving)).orderBy(guestSessions.id).for('update');
+    const files = tx.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.guestSessionId, guestSessions.id));
+    await tx.delete(guestSessions).where(and(inArray(guestSessions.id, leaving), notExists(files)));
+  });
+  return true;
+}
+
 /** Develops the photos right away. Only ever moves the reveal earlier. */
 export async function revealNow(eventId: string): Promise<void> {
   const db = await getDb();
   const now = new Date();
   await db
     .update(events)
-    .set({ revealAt: now, updatedAt: now })
+    .set({ revealAt: now, readyToldAt: now, updatedAt: now })
     .where(and(eq(events.id, eventId), gt(events.revealAt, now)));
 }
 
@@ -87,16 +128,22 @@ export async function deleteEvent(event: EventRow): Promise<void> {
   await closeCheckouts(event.id).catch((error) => console.error('[events] could not close open checkouts', error));
 
   const db = await getDb();
-  const files = await db
-    .select({ original: mediaItems.storageKey, thumbnail: mediaItems.thumbnailKey, clean: mediaItems.cleanKey })
-    .from(mediaItems)
-    .where(eq(mediaItems.eventId, event.id));
-  const keys = files.flatMap((file) => [file.original, file.thumbnail, file.clean]).concat(event.coverKey);
-
   // Rows first: a failed file removal leaves orphans to clean up, never a gallery of broken photos.
-  await db.delete(events).where(eq(events.id, event.id));
-  await getStorage().remove(keys.filter((key): key is string => key !== null));
+  const { keys, answers } = await db.transaction(async (tx) => {
+    const reported = await tx.select({ id: reports.mediaItemId }).from(reports).where(and(eq(reports.eventId, event.id), isNull(reports.resolvedAt)));
+    const answers = await settleReports(tx, reported.flatMap(({ id }) => id ?? []), 'removed');
+    // In the same order as uploads (see media/room.ts), which may be arriving right now.
+    const files = await tx.delete(mediaItems).where(eq(mediaItems.eventId, event.id)).returning();
+    await tx.select({ id: guestSessions.id }).from(guestSessions).where(eq(guestSessions.eventId, event.id)).orderBy(guestSessions.id).for('update');
+    const booked = await tx.delete(mediaItems).where(eq(mediaItems.eventId, event.id)).returning();
+    // Whether a pass was used decides what its buyer gets back, also after this.
+    await tx
+      .update(payments)
+      .set({ usedAt: sql`(select ${events.lastFileAt} from ${events} where ${events.id} = ${event.id} and ${events.lastFileAt} > ${payments.paidAt})` })
+      .where(eq(payments.eventId, event.id));
+    await tx.delete(events).where(eq(events.id, event.id));
+    return { keys: await noteDropped(tx, [...files, ...booked], [event.coverKey]), answers };
+  });
+  await removeFiles(keys);
+  await tellReporters(answers);
 }
-
-/** Adjusts the running total after items are deleted, never below zero. */
-export const decreaseMediaCount = (by: number) => sql`greatest(0, ${events.mediaCount} - ${by})`;

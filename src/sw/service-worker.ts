@@ -86,11 +86,17 @@ async function openPage(event: FetchEventLike, url: URL): Promise<Response> {
   const saved = await cache.match(pageKey(url));
   try {
     const response = await fetch(event.request, saved ? { signal: AbortSignal.timeout(SLOW_NETWORK_MS) } : undefined);
-    if (isHtml(response)) event.waitUntil(cache.put(pageKey(url), response.clone()));
+    if (isHtml(response)) event.waitUntil(keepPage(cache, url, response.clone()));
     return response;
   } catch {
     return saved ?? noConnection();
   }
+}
+
+/** Never the page that asks for the code: without signal it is of no use, and it would take the camera's place. */
+async function keepPage(cache: Cache, url: URL, response: Response): Promise<void> {
+  if ((await response.clone().text()).includes('data-code-gate')) return;
+  await cache.put(pageKey(url), response);
 }
 
 /** Asset names change with their content, so a saved copy is always right. */
@@ -113,7 +119,7 @@ async function remember({ page, assets }: RememberMessage): Promise<void> {
   const [pages, assetCache] = await Promise.all([caches.open(PAGES), caches.open(ASSETS)]);
   if (isGuestPage(url.pathname)) {
     const response = await fetch(url, { credentials: 'same-origin' }).catch(() => null);
-    if (response && isHtml(response)) await pages.put(pageKey(url), response);
+    if (response && isHtml(response)) await keepPage(pages, url, response);
   }
   await Promise.all(
     assets

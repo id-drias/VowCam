@@ -29,6 +29,10 @@ export interface Upload {
   mimeType?: string;
   capturedAt?: string;
   thumbnailBytes?: number;
+  cleanBytes?: number;
+  durationMs?: number;
+  /** Books this much without having it. */
+  sizeBytes?: number;
 }
 
 /** Plays the part of a phone, one request at a time. */
@@ -45,8 +49,10 @@ export function phone(event: EventRow, token: string) {
             kind: upload.kind ?? 'PHOTO',
             source: upload.source ?? 'camera',
             mimeType: upload.mimeType ?? 'image/jpeg',
-            sizeBytes: bytes.length,
+            sizeBytes: upload.sizeBytes ?? bytes.length,
             thumbnailBytes: upload.thumbnailBytes,
+            cleanBytes: upload.cleanBytes,
+            durationMs: upload.durationMs,
             width: 60,
             height: 80,
             capturedAt: upload.capturedAt ?? new Date().toISOString(),

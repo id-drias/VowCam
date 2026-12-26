@@ -40,10 +40,11 @@ describe('joining', () => {
     expect((await readEvent(event.id)).guestCount).toBe(0);
   });
 
-  it('never lets a rush at the door overshoot the guest limit', async () => {
+  it('never lets a rush overshoot the guest limit', async () => {
     const event = await seedEvent({ tier: 'free' });
-    const results = await Promise.all(Array.from({ length: 14 }, () => joinAs(event)));
-    expect(results.filter((result) => result.response.status === 200)).toHaveLength(10);
+    const phones = await Promise.all(Array.from({ length: 14 }, () => joinAs(event)));
+    const results = await Promise.all(phones.map(({ body }) => phone(event, body.token).shoot()));
+    expect(results.filter((result) => result.status === 200)).toHaveLength(10);
     expect(results.filter((result) => result.body.error === 'event_full')).toHaveLength(4);
     expect((await readEvent(event.id)).guestCount).toBe(10);
   });
@@ -91,7 +92,7 @@ describe('taking photos', () => {
     expect(bookings.filter((booking) => booking.body.error === 'shot_limit')).toHaveLength(7);
   });
 
-  it('stops the trial roll at 25 photos across all guests', async () => {
+  it('stops the free album at 25 photos across all guests', async () => {
     const event = await seedEvent({ tier: 'free', shotLimitPerGuest: null });
     const phones = await Promise.all([joinAs(event), joinAs(event)]);
     const bookings = await Promise.all(phones.flatMap(({ body }) => Array.from({ length: 15 }, () => phone(event, body.token).reserve())));
@@ -102,7 +103,7 @@ describe('taking photos', () => {
     expect(guests.reduce((sum, guest) => sum + guest.shotsUsed, 0)).toBe(25);
   });
 
-  it('takes a photo it refused for a full trial roll once the event has a pass', async () => {
+  it('takes a photo it refused for a full free album once the event has a pass', async () => {
     const event = await seedEvent({ tier: 'free', mediaCount: 25 });
     const { body } = await joinAs(event);
     const guest = phone(event, body.token);
@@ -158,7 +159,8 @@ describe('what is refused', () => {
     const event = await seedEvent();
     const [anna, ben] = await Promise.all([joinAs(event), joinAs(event)]);
     const booking = await phone(event, anna.body.token).reserve();
-    expect((await phone(event, ben.body.token).complete(booking.body.mediaId)).status).toBe(404);
+    expect((await phone(event, ben.body.token).complete(booking.body.mediaId)).body.error).toBe('missing_file');
+    expect(await readItem(booking.body.mediaId)).toMatchObject({ status: 'pending', guestSessionId: anna.body.guest.id });
     expect((await phone(event, 'not.a.token').reserve()).body.error).toBe('code_required');
 
     const db = await getDb();

@@ -208,7 +208,7 @@ describe('small print', () => {
 
   it('knows which addresses a phone cannot reach', () => {
     expect(['http://localhost:3000', 'http://127.0.0.1:3000', 'http://app.localhost'].every(isLocalAddress)).toBe(true);
-    expect(['https://snapvault.app', 'http://192.168.1.20:3000', 'https://localhost.example.com'].some(isLocalAddress)).toBe(false);
+    expect(['https://vowcam.example', 'http://192.168.1.20:3000', 'https://localhost.example.com'].some(isLocalAddress)).toBe(false);
   });
 
   it('guesses the paper in the printer', () => {

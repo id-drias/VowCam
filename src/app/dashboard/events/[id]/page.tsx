@@ -6,11 +6,12 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { QrCode } from '@/components/ui/qr-code';
 import { isRevealed } from '@/lib/event-rules';
 import { displayUrl, guestUrl } from '@/lib/guest-url';
-import { PLANS } from '@/lib/plans';
+import { formatBytes } from '@/lib/bytes';
+import { gigabytes, isUpgrade, PLANS } from '@/lib/plans';
 import { formatReveal } from '@/lib/time';
 import { getAppUrl } from '@/server/app-url';
 import type { EventRow } from '@/server/db/schema';
-import { revealNowAction, setEventActiveAction } from '@/server/events/actions';
+import { changeGuestCodeAction, revealNowAction, setEventActiveAction } from '@/server/events/actions';
 import { loadHostEvent } from '@/server/events/load';
 import { getEventStats } from '@/server/events/queries';
 
@@ -42,12 +43,13 @@ async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[
         </dl>
         {event.tier === 'free' && (
           <p className="mt-4">
-            This event is on the trial roll: {plan.maxGuests} guests and {plan.maxMedia} photos.{' '}
+            This event has the free {plan.name} pass: {plan.maxGuests} guests and {plan.maxMedia} photos.{' '}
             <Link href={`/dashboard/events/${event.id}/pass`} className="font-semibold text-blue underline decoration-2 underline-offset-4">
               Upgrade before the day
             </Link>
           </p>
         )}
+        <Storage event={event} />
 
         <Reveal event={event} />
 
@@ -94,12 +96,64 @@ async function Overview({ params, searchParams }: PageProps<'/dashboard/events/[
                 Print signs
               </Link>
             </div>
+            {event.requireJoinCode && (
+              <ConfirmButton
+                variant="quiet"
+                className="mt-3 -mb-2"
+                action={changeGuestCodeAction.bind(null, event.id)}
+                question="Make a new guest code?"
+                detail={
+                  <div className="space-y-3">
+                    <p>Do this when the link has reached people who were not invited. The signs you have printed stop working, so print new ones.</p>
+                    <p>
+                      Guests whose photos have arrived stay in, and nothing they sent is lost. Block anyone who should not be there first, under
+                      Photos. Everyone else has to scan the new code.
+                    </p>
+                  </div>
+                }
+                confirmLabel="Make a new code"
+              >
+                Make a new code
+              </ConfirmButton>
+            )}
           </div>
         </div>
         <p className="mt-4 text-sm text-ink-soft">
           Scan it with your own phone to try the camera. Your test shots count as a guest, and you can delete them later.
         </p>
       </aside>
+    </div>
+  );
+}
+
+/** Quiet until there is something to do about it. */
+function Storage({ event }: { event: EventRow }) {
+  const plan = PLANS[event.tier];
+  const share = event.storageBytes / plan.maxStorageBytes;
+  if (share < 0.8) {
+    return (
+      <p className="mt-3 text-sm text-ink-soft">
+        {formatBytes(event.storageBytes)} of {gigabytes(plan.maxStorageBytes)} of storage used
+      </p>
+    );
+  }
+  return (
+    <div role="status" className="on-amber mt-5 bg-amber px-6 py-4">
+      <p className="font-semibold">
+        {share >= 0.99 ? 'Storage is full.' : 'Storage is almost full.'} {formatBytes(event.storageBytes)} of {gigabytes(plan.maxStorageBytes)} used.
+      </p>
+      <p className="mt-1">
+        New photos wait on your guests’ phones until there is room. Download the ZIP and delete what you do not need
+        {isUpgrade(event.tier, 'pro') ? (
+          <>
+            , or{' '}
+            <Link href={`/dashboard/events/${event.id}/pass`} className="font-semibold underline underline-offset-2">
+              choose a bigger pass
+            </Link>
+          </>
+        ) : null}
+        .
+      </p>
     </div>
   );
 }
@@ -152,8 +206,8 @@ function Reveal({ event }: { event: EventRow }) {
 function NextSteps({ event, link }: { event: EventRow; link: string }) {
   const steps = [
     { title: 'Try it yourself', text: 'Scan the code with your phone and take a few shots.', href: link, external: true, action: 'Open the camera' },
-    { title: 'Print the signs', text: 'Three designs, ready for table cards or an A4 stand.', href: `/dashboard/events/${event.id}/qr`, action: 'Choose a sign' },
-    { title: 'Pick a pass', text: 'The trial roll covers 10 guests. Upgrade any time before the day.', href: `/dashboard/events/${event.id}/pass`, action: 'See passes' },
+    { title: 'Print the signs', text: 'Cards for the tables and a sign for the door, with your names on them.', href: `/dashboard/events/${event.id}/qr`, action: 'Choose a sign' },
+    { title: 'Pick a pass', text: `${PLANS.free.name}, the free one, covers ${PLANS.free.maxGuests} guests. Upgrade any time before the day.`, href: `/dashboard/events/${event.id}/pass`, action: 'See passes' },
   ];
   return (
     <section className="mb-10 bg-tint px-6 py-7 sm:px-8">

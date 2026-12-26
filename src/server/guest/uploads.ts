@@ -1,19 +1,22 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { isAllowed, usesShot } from '@/lib/event-rules';
-import { baseMimeType, extensionFor, matchesSignature, MAX_BYTES, MAX_THUMBNAIL_BYTES } from '@/lib/media-rules';
+import { readDuration } from '@/lib/media-duration';
+import { baseMimeType, extensionFor, isTooLong, matchesSignature, MAX_BYTES, MAX_THUMBNAIL_BYTES, type MediaKind } from '@/lib/media-rules';
 import { PLANS } from '@/lib/plans';
 import { getDb, schema, type Transaction } from '@/server/db';
 import { isUniqueViolation } from '@/server/db/errors';
 import type { EventRow, GuestSessionRow, MediaItemRow } from '@/server/db/schema';
 import type { GuestErrorCode } from '@/server/http/responses';
+import { noteDropped, removeFiles } from '@/server/media/files';
+import { countArrival, giveBackRoom, isStale, takeRoom } from '@/server/media/room';
 import { getStorage, storageKeys, type UploadTarget } from '@/server/storage';
-import { DAY_MS, LATE_UPLOAD_DAYS, tookItInTime } from './late';
+import { DAY_MS, tookItInTime } from './late';
 import { makeThumbnail } from './thumbnail';
 
-const { events, guestSessions, mediaItems } = schema;
+const { guestSessions, mediaItems } = schema;
 
 export const uploadRequestSchema = z.object({
   clientId: z.uuid(),
@@ -25,7 +28,7 @@ export const uploadRequestSchema = z.object({
   cleanBytes: z.number().int().positive().max(MAX_BYTES.PHOTO).nullish(),
   width: z.number().int().positive().max(20_000).nullish(),
   height: z.number().int().positive().max(20_000).nullish(),
-  durationMs: z.number().int().nonnegative().max(10 * 60_000).nullish(),
+  durationMs: z.number().int().nonnegative().max(DAY_MS).nullish(),
   capturedAt: z.iso.datetime({ offset: true }),
   filename: z.string().trim().max(200).nullish(),
   caption: z.string().trim().max(200).nullish(),
@@ -58,21 +61,26 @@ export async function reserveUpload(event: EventRow, guest: GuestSessionRow, inp
   if (!extension || input.sizeBytes > MAX_BYTES[input.kind]) return { ok: false, code: 'bad_file' };
 
   const existing = await findByClientId(guest.id, input.clientId);
-  if (existing) return resume(existing, guest, input);
+  if (existing && !(existing.status === 'pending' && isStale(existing))) return resume(existing, guest, input);
+  // Its room may have gone to others in the meantime. Booking it again finds out.
+  if (existing) await discard(existing);
 
   if (!isAllowed(event, input.kind, input.source)) return { ok: false, code: 'not_allowed' };
+  if (isTooLong(input.kind, input.durationMs, PLANS[event.tier].maxVideoSeconds)) return { ok: false, code: 'too_long' };
   const capturedAt = clampCaptureTime(new Date(input.capturedAt));
   if (!event.isActive && !tookItInTime(event, capturedAt)) return { ok: false, code: 'paused' };
 
   const id = randomUUID();
   const contentType = baseMimeType(input.mimeType);
   const wantsClean = Boolean(input.cleanBytes) && event.keepOriginals && PLANS[event.tier].keepOriginals;
+  const storedBytes = input.sizeBytes + (input.thumbnailBytes ?? 0) + (wantsClean ? input.cleanBytes! : 0);
 
   try {
     const db = await getDb();
     const { item, shotsUsed } = await db.transaction(async (tx) => {
-      const used = usesShot(input.kind) ? await takeShot(tx, event, guest) : guest.shotsUsed;
-      await countMedia(tx, event);
+      const phone = await takeShot(tx, event, guest, input.kind);
+      const problem = await takeRoom(tx, event, { id: guest.id, hasPlace: phone.hasPlace }, storedBytes);
+      if (problem) throw new Rejected(problem);
       const [inserted] = await tx
         .insert(mediaItems)
         .values({
@@ -88,6 +96,7 @@ export async function reserveUpload(event: EventRow, guest: GuestSessionRow, inp
           originalFilename: input.filename || `${input.kind.toLowerCase()}.${extension}`,
           mimeType: contentType,
           sizeBytes: input.sizeBytes,
+          storedBytes,
           width: input.width,
           height: input.height,
           durationMs: input.durationMs,
@@ -96,7 +105,7 @@ export async function reserveUpload(event: EventRow, guest: GuestSessionRow, inp
           capturedAt,
         })
         .returning();
-      return { item: inserted!, shotsUsed: used };
+      return { item: inserted!, shotsUsed: phone.shotsUsed };
     });
     return { ok: true, mediaId: item.id, done: false, shotsUsed, targets: await signTargets(item, input) };
   } catch (error) {
@@ -110,26 +119,19 @@ export async function reserveUpload(event: EventRow, guest: GuestSessionRow, inp
   }
 }
 
-/** Uses up one shot, only if there is one left. */
-async function takeShot(tx: Transaction, event: EventRow, guest: GuestSessionRow): Promise<number> {
-  const limit = event.shotLimitPerGuest;
+/** Uses up one shot, only if there is one left. Kinds that cost none pass through here too, which locks the phone's row for the rest. */
+async function takeShot(tx: Transaction, event: EventRow, guest: GuestSessionRow, kind: MediaKind): Promise<Pick<GuestSessionRow, 'shotsUsed' | 'hasPlace'>> {
+  const cost = usesShot(kind) ? 1 : 0;
+  const limit = cost === 0 ? null : event.shotLimitPerGuest;
   const [row] = await tx
     .update(guestSessions)
-    .set({ shotsUsed: sql`${guestSessions.shotsUsed} + 1`, lastSeenAt: new Date() })
+    .set({ shotsUsed: sql`${guestSessions.shotsUsed} + ${cost}`, lastSeenAt: new Date() })
     .where(and(eq(guestSessions.id, guest.id), limit === null ? undefined : lt(guestSessions.shotsUsed, limit)))
-    .returning({ shotsUsed: guestSessions.shotsUsed });
-  if (!row) throw new Rejected('shot_limit');
-  return row.shotsUsed;
-}
-
-async function countMedia(tx: Transaction, event: EventRow): Promise<void> {
-  const { maxMedia } = PLANS[event.tier];
-  const [row] = await tx
-    .update(events)
-    .set({ mediaCount: sql`${events.mediaCount} + 1` })
-    .where(and(eq(events.id, event.id), maxMedia === null ? undefined : lt(events.mediaCount, maxMedia)))
-    .returning({ id: events.id });
-  if (!row) throw new Rejected('roll_full');
+    .returning({ shotsUsed: guestSessions.shotsUsed, hasPlace: guestSessions.hasPlace });
+  if (row) return row;
+  // A new guest code sends phones away that had sent nothing yet. This one may join again.
+  const [known] = await tx.select({ id: guestSessions.id }).from(guestSessions).where(eq(guestSessions.id, guest.id));
+  throw new Rejected(known ? 'shot_limit' : 'session_required');
 }
 
 async function findByClientId(guestId: string, clientId: string): Promise<MediaItemRow | null> {
@@ -156,8 +158,11 @@ async function resume(item: MediaItemRow, guest: GuestSessionRow, input: UploadR
 
 async function signTargets(item: MediaItemRow, input: UploadRequest): Promise<UploadTargets> {
   const storage = getStorage();
+  // Asking again must not bring more than was booked. Then only the picture itself goes.
+  const extras = (input.thumbnailBytes ?? 0) + (item.cleanKey ? (input.cleanBytes ?? 0) : 0);
+  const asBooked = item.sizeBytes + extras <= item.storedBytes;
   const jpeg = (key: string | null, bytes: number | null | undefined) =>
-    key && bytes ? storage.signUpload({ key, contentType: 'image/jpeg', contentLength: bytes }) : null;
+    asBooked && key && bytes ? storage.signUpload({ key, contentType: 'image/jpeg', contentLength: bytes }) : null;
   const [original, thumbnail, clean] = await Promise.all([
     storage.signUpload({ key: item.storageKey, contentType: item.mimeType, contentLength: item.sizeBytes }),
     jpeg(item.thumbnailKey, input.thumbnailBytes),
@@ -177,31 +182,60 @@ function clampCaptureTime(capturedAt: Date): Date {
 export type CompleteResult = { ok: true; mediaId: string } | { ok: false; code: GuestErrorCode };
 
 /** Checks what actually landed in storage before anyone can see it. */
-export async function completeUpload(guest: GuestSessionRow, mediaId: string): Promise<CompleteResult> {
+export async function completeUpload(event: EventRow, guest: GuestSessionRow, mediaId: string): Promise<CompleteResult> {
   const db = await getDb();
   const [item] = await db
     .select()
     .from(mediaItems)
     .where(and(eq(mediaItems.id, mediaId), eq(mediaItems.guestSessionId, guest.id)))
     .limit(1);
-  if (!item) return { ok: false, code: 'not_found' };
+  // The booking can be dropped while the file is on its way. The phone must not forget the photo then, but book it again.
+  if (!item) return { ok: false, code: 'missing_file' };
   if (item.status === 'ready') return { ok: true, mediaId: item.id };
 
   const storage = getStorage();
   const stored = await storage.head(item.storageKey);
   if (!stored || stored.size !== item.sizeBytes) return { ok: false, code: 'missing_file' };
 
-  if (!matchesSignature(await storage.readStart(item.storageKey, 16), item.mimeType)) {
+  if (!matchesSignature(await storage.readBytes(item.storageKey, 0, Math.min(16, item.sizeBytes)), item.mimeType)) {
     await discard(item);
     return { ok: false, code: 'bad_file' };
   }
+  // The phone's word was enough to book. What counts is what the file says.
+  const measured =
+    item.type === 'PHOTO' ? null : await readDuration((start, length) => storage.readBytes(item.storageKey, start, length), item.sizeBytes, item.mimeType);
+  if (isTooLong(item.type, measured, PLANS[event.tier].maxVideoSeconds)) {
+    await discard(item);
+    // After a refund the pass takes no clips at all.
+    return { ok: false, code: isAllowed(event, item.type, item.source) ? 'too_long' : 'not_allowed' };
+  }
 
   const [thumbnailKey, cleanKey] = await Promise.all([settleThumbnail(item), keepIfPresent(item.cleanKey)]);
-  await db
-    .update(mediaItems)
-    .set({ status: 'ready', readyAt: new Date(), thumbnailKey, cleanKey })
-    .where(and(eq(mediaItems.id, item.id), eq(mediaItems.status, 'pending')));
-  return { ok: true, mediaId: item.id };
+  try {
+    const arrived = await db.transaction(async (tx) => {
+      const [ready] = await tx
+        .update(mediaItems)
+        .set({ status: 'ready', readyAt: new Date(), thumbnailKey, cleanKey, durationMs: item.durationMs ?? measured })
+        .where(and(eq(mediaItems.id, item.id), eq(mediaItems.status, 'pending')))
+        .returning({ id: mediaItems.id });
+      if (!ready) return false;
+      const problem = await countArrival(tx, event, item);
+      if (problem) throw new Rejected(problem);
+      return true;
+    });
+    if (arrived) return { ok: true, mediaId: item.id };
+  } catch (error) {
+    if (!(error instanceof Rejected)) throw error;
+    await discard(item);
+    return { ok: false, code: error.code };
+  }
+
+  // Finished by another request, or dropped while we were looking at it.
+  const [kept] = await db.select({ id: mediaItems.id }).from(mediaItems).where(eq(mediaItems.id, item.id));
+  if (kept) return { ok: true, mediaId: item.id };
+  // Made above, after the rest was cleared away.
+  if (thumbnailKey) await removeFiles([thumbnailKey]);
+  return { ok: false, code: 'missing_file' };
 }
 
 async function keepIfPresent(key: string | null): Promise<string | null> {
@@ -216,35 +250,49 @@ async function settleThumbnail(item: MediaItemRow): Promise<string | null> {
   return (await makeThumbnail(item.storageKey, key)) ? key : null;
 }
 
-/** Bookings whose file never came, long after any phone would still be trying. Returns how many were dropped. */
+/** Long enough for any upload. A phone that comes back later books its photo again. */
+const ABANDONED_AFTER_MS = 2 * DAY_MS;
+
+/** Bookings whose file never came. Returns how many were dropped. */
 export async function dropAbandonedUploads(now: Date, limit: number): Promise<number> {
   const db = await getDb();
   const abandoned = await db
     .select()
     .from(mediaItems)
-    .where(and(eq(mediaItems.status, 'pending'), lt(mediaItems.createdAt, new Date(now.getTime() - LATE_UPLOAD_DAYS * DAY_MS))))
+    .where(and(eq(mediaItems.status, 'pending'), lt(mediaItems.createdAt, new Date(now.getTime() - ABANDONED_AFTER_MS))))
     .orderBy(asc(mediaItems.createdAt))
     .limit(limit);
   for (const item of abandoned) await discard(item);
   return abandoned.length;
 }
 
+/** For phones that were blocked or sent away: they will not finish these. */
+export async function dropBookings(eventId: string, guestIds: string[]): Promise<void> {
+  if (guestIds.length > 0) await dropPending(eventId, inArray(mediaItems.guestSessionId, guestIds));
+}
+
 /** Drops a booking with whatever was stored for it, and gives the shot back. */
-async function discard(item: MediaItemRow): Promise<void> {
+const discard = (item: MediaItemRow) => dropPending(item.eventId, eq(mediaItems.id, item.id));
+
+/** Only ever bookings. Files that have arrived are for the hosts to delete. */
+async function dropPending(eventId: string, which: SQL): Promise<void> {
   const db = await getDb();
-  await db.transaction(async (tx) => {
-    const [removed] = await tx.delete(mediaItems).where(eq(mediaItems.id, item.id)).returning({ id: mediaItems.id });
-    if (!removed) return;
-    if (usesShot(item.type)) {
+  const keys = await db.transaction(async (tx) => {
+    const dropped = await tx
+      .delete(mediaItems)
+      .where(and(eq(mediaItems.eventId, eventId), eq(mediaItems.status, 'pending'), which))
+      .returning();
+    if (dropped.length === 0) return [];
+    const shots = new Map<string, number>();
+    for (const item of dropped) if (usesShot(item.type)) shots.set(item.guestSessionId, (shots.get(item.guestSessionId) ?? 0) + 1);
+    await giveBackRoom(tx, eventId, dropped);
+    for (const [guestId, taken] of [...shots].sort(([a], [b]) => (a < b ? -1 : 1))) {
       await tx
         .update(guestSessions)
-        .set({ shotsUsed: sql`greatest(0, ${guestSessions.shotsUsed} - 1)` })
-        .where(eq(guestSessions.id, item.guestSessionId));
+        .set({ shotsUsed: sql`greatest(0, ${guestSessions.shotsUsed} - ${taken})` })
+        .where(eq(guestSessions.id, guestId));
     }
-    await tx
-      .update(events)
-      .set({ mediaCount: sql`greatest(0, ${events.mediaCount} - 1)` })
-      .where(eq(events.id, item.eventId));
+    return noteDropped(tx, dropped);
   });
-  await getStorage().remove([item.storageKey, item.thumbnailKey, item.cleanKey].filter((key): key is string => key !== null));
+  await removeFiles(keys);
 }

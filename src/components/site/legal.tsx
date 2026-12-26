@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { preloadHostFont } from '@/components/brand/host-font';
+import { buyerStrings, type BuyerLocale } from '@/i18n/buyer';
 import { BRAND } from '@/lib/brand';
 import { PlainPage } from './plain-page';
 
@@ -7,11 +9,16 @@ interface LegalPageProps {
   updated: string;
   intro: string;
   sections: { heading: string; body: ReactNode }[];
+  locale?: BuyerLocale;
+  /** Above the title, such as a choice of language. */
+  top?: ReactNode;
 }
 
-export function LegalPage({ title, updated, intro, sections }: LegalPageProps) {
+export function LegalPage({ title, updated, intro, sections, locale = 'en', top }: LegalPageProps) {
+  preloadHostFont();
   return (
-    <PlainPage>
+    <PlainPage locale={locale}>
+      {top}
       {process.env.NODE_ENV !== 'production' && (
         <p className="on-amber mb-10 max-w-3xl bg-amber px-5 py-4">
           <strong>Draft, only visible in development.</strong> This text matches what the app does, but it is not legal advice.
@@ -32,7 +39,7 @@ export function LegalPage({ title, updated, intro, sections }: LegalPageProps) {
       </div>
       <p className="mt-8 text-ink-soft">
         {BRAND.legalName}
-        {BRAND.legalAddress && `, ${BRAND.legalAddress}`}. Last changed on {updated}.
+        {BRAND.legalAddress && `, ${BRAND.legalAddress}`}. {buyerStrings(locale).termsPage.lastChanged(updated)}
       </p>
     </PlainPage>
   );

@@ -14,6 +14,15 @@ export const MAX_THUMBNAIL_BYTES = 1 * MB;
 export const MAX_COVER_BYTES = 4 * MB;
 export const MAX_AUDIO_SECONDS = 90;
 
+/** Recorders stop a moment late, and a "30 second" clip is often 30.4. */
+const CLIP_SLACK_MS = 2_000;
+
+/** Longer than the event takes. `maxVideoSeconds` comes from its pass. */
+export function isTooLong(kind: MediaKind, durationMs: number | null | undefined, maxVideoSeconds: number): boolean {
+  if (kind === 'PHOTO' || !durationMs) return false;
+  return durationMs > (kind === 'AUDIO' ? MAX_AUDIO_SECONDS : maxVideoSeconds) * 1000 + CLIP_SLACK_MS;
+}
+
 /** Accepted types and the file extension each is stored under. */
 const EXTENSIONS: Record<MediaKind, Record<string, string>> = {
   PHOTO: {

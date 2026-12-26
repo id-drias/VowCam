@@ -16,9 +16,16 @@ const FILES = {
   arabicSerif: 'Amiri_400Regular.ttf',
   arabicSans: 'IBMPlexSansArabic_400Regular.ttf',
   arabicBold: 'IBMPlexSansArabic_700Bold.ttf',
+  forum: 'Forum_400Regular.ttf',
+  forumExtended: 'ForumExtended_400Regular.ttf',
+  instrument: 'InstrumentSans_Variable.ttf',
+  instrumentBold: 'InstrumentSans_Variable.ttf',
 } as const;
 
 export type FontName = keyof typeof FILES;
+
+/** For files that hold every weight. */
+const WEIGHTS: Partial<Record<FontName, number>> = { instrumentBold: 600 };
 
 /** Tried in order for letters the chosen face does not have. Jost covers Cyrillic. */
 const FALLBACKS: Partial<Record<FontName, FontName[]>> = {
@@ -29,6 +36,9 @@ const FALLBACKS: Partial<Record<FontName, FontName[]>> = {
   serifItalic: ['arabicSerif', 'regular'],
   light: ['arabicSans', 'regular'],
   regular: ['arabicSans'],
+  forum: ['forumExtended', 'arabicSerif', 'regular'],
+  instrument: ['sans', 'arabicSans', 'regular'],
+  instrumentBold: ['sansBold', 'arabicBold', 'regular'],
 };
 
 type HarfBuzz = typeof import('harfbuzzjs');
@@ -51,7 +61,10 @@ function loadFont(name: FontName): Promise<LoadedFont> {
       const file = path.join(/* turbopackIgnore: true */ process.cwd(), 'assets', 'fonts', FILES[name]);
       const bytes = await readFile(/* turbopackIgnore: true */ file);
       const face = new hb.Face(new hb.Blob(new Uint8Array(bytes).buffer));
-      return { font: new hb.Font(face), unitsPerEm: face.upem, covers: new Set(face.collectUnicodes()) };
+      const font = new hb.Font(face);
+      const weight = WEIGHTS[name];
+      if (weight) font.setVariations([new hb.Variation('wght', weight)]);
+      return { font, unitsPerEm: face.upem, covers: new Set(face.collectUnicodes()) };
     })();
     loaded.set(name, font);
   }
@@ -81,7 +94,7 @@ interface Run {
  * Sets one line of text in any mix of scripts: bidirectional order, joined Arabic
  * letters, kerning, and a fallback face for letters the main one lacks.
  */
-export async function setLine(text: string, fontName: FontName, size: number, rightToLeft: boolean): Promise<Line> {
+export async function setLine(text: string, fontName: FontName, size: number, rightToLeft: boolean, tracking = 0): Promise<Line> {
   const hb = await (engine ??= import('harfbuzzjs'));
   const fonts = await Promise.all([fontName, ...(FALLBACKS[fontName] ?? [])].map(loadFont));
   const { levels } = bidi.getEmbeddingLevels(text, rightToLeft ? 'rtl' : 'ltr');
@@ -116,7 +129,8 @@ export async function setLine(text: string, fontName: FontName, size: number, ri
       const { xAdvance, xOffset, yOffset } = positions[index]!;
       const place = multiply(translate(x + xOffset * unit, -yOffset * unit), scale(unit, -unit));
       outline += transformPath(run.font.font.glyphToPath(glyph), place);
-      x += xAdvance * unit;
+      // Arabic letters hold hands, so they are never pulled together or apart.
+      x += xAdvance * unit + (run.level % 2 ? 0 : tracking * size);
     }
   }
   return { path: outline, width: x };
@@ -154,6 +168,8 @@ export interface FitOptions {
   leading?: number;
   /** For headings: rather two lines at a slightly smaller size than three big ones. */
   saveLines?: boolean;
+  /** Extra space after every letter, as a share of the size. Negative for large type. */
+  tracking?: number;
 }
 
 const SHRINK_STEP = 0.94;
@@ -163,7 +179,7 @@ const SMALLEST_HEADING = 0.7;
 /** Wraps text at the largest size that fits the width and the number of lines. */
 export async function fitText(
   text: string,
-  { font, maxWidth, maxSize, maxLines, leading = 1.15, saveLines = false }: FitOptions,
+  { font, maxWidth, maxSize, maxLines, leading = 1.15, saveLines = false, tracking = 0 }: FitOptions,
 ): Promise<TextBlock> {
   const paragraphs = text.split('\n').map((line) => line.trim()).filter(Boolean);
   const rightToLeft = paragraphs.some(readsRightToLeft);
@@ -171,7 +187,7 @@ export async function fitText(
   let largest = 0;
 
   for (let size = maxSize; ; size *= SHRINK_STEP) {
-    const lines = (await Promise.all(paragraphs.map((paragraph) => wrap(paragraph, font, size, maxWidth)))).flat();
+    const lines = (await Promise.all(paragraphs.map((paragraph) => wrap(paragraph, font, size, maxWidth, tracking)))).flat();
     const fits = lines.length <= maxLines && lines.every((line) => line.width <= maxWidth);
     const isLastResort = !best && size < maxSize * 0.12;
     if ((fits && (!best || lines.length < best.lines.length)) || isLastResort) {
@@ -186,7 +202,7 @@ export async function fitText(
   return { lines, size, lineHeight, height: lines.length === 0 ? 0 : (lines.length - 1) * lineHeight + size, rightToLeft };
 }
 
-async function wrap(text: string, font: FontName, size: number, maxWidth: number): Promise<Line[]> {
+async function wrap(text: string, font: FontName, size: number, maxWidth: number, tracking: number): Promise<Line[]> {
   // A wrapped line keeps the direction of its paragraph, even if only a year is left on it.
   const rightToLeft = readsRightToLeft(text);
   const lines: Line[] = [];
@@ -195,11 +211,11 @@ async function wrap(text: string, font: FontName, size: number, maxWidth: number
   // An ampersand moves to the next line with the name after it, never dangles at the end of one.
   for (const word of text.replace(/([&+]) +/g, '$1\u00a0').split(/[ \t]+/)) {
     const candidate = current ? `${current} ${word}` : word;
-    const next = await setLine(candidate, font, size, rightToLeft);
+    const next = await setLine(candidate, font, size, rightToLeft, tracking);
     if (line && next.width > maxWidth) {
       lines.push(line);
       current = word;
-      line = await setLine(word, font, size, rightToLeft);
+      line = await setLine(word, font, size, rightToLeft, tracking);
     } else {
       current = candidate;
       line = next;

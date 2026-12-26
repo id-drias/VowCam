@@ -6,8 +6,7 @@ import { getDb, schema } from '@/server/db';
 import type { PaymentRow } from '@/server/db/schema';
 import { sendEmail } from '@/server/email';
 import { disputeEmail } from '@/server/email/templates';
-import { stripeClient } from './index';
-import { markRefunded } from './ledger';
+import { settleRefund, stripeClient } from './index';
 
 const { payments } = schema;
 
@@ -33,7 +32,7 @@ function phaseOf(status: string): DisputePhase {
 export async function handleDispute(disputeId: string): Promise<void> {
   const dispute = await stripeClient().disputes.retrieve(disputeId);
   const paymentId = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : (dispute.payment_intent?.id ?? null);
-  if (paymentId && dispute.status === 'lost') await markRefunded(paymentId);
+  if (paymentId && dispute.status === 'lost') await settleRefund({ paymentId });
 
   const payment = paymentId ? await findPayment(paymentId) : null;
   if (!payment) {

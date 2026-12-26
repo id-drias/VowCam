@@ -1,4 +1,4 @@
-# SnapVault
+# VowCam
 
 A disposable camera and shared album for weddings and parties.
 
@@ -30,9 +30,9 @@ Open <http://localhost:3000/sign-in> and sign in as `demo@example.com`. No email
 
 | Event | What it shows |
 | --- | --- |
-| Nora & Sami | Pro pass. An open album with photos, a clip and voice notes. New photos wait for the host's approval |
-| Yasmine turns 30 | Standard pass. Photos are hidden until tomorrow at 10:00. Press "Develop now" on its dashboard page to see the reveal |
-| Summer party 4B | Free plan, three weeks away. The camera is open |
+| Nora & Sami | Weekend Estate pass. An open album with photos, a clip and voice notes. New photos wait for the host's approval |
+| Yasmine turns 30 | Signature pass. Photos are hidden until tomorrow at 10:00. Press "Develop now" on its dashboard page to see the reveal |
+| Summer party 4B | Intimate pass (free), three weeks away. The camera is open |
 
 Until you fill in `.env.local`, these stand in for the real services:
 
@@ -103,10 +103,25 @@ Hosts sign in with a link, so this has to work. Set `EMAIL_FROM`, and either `RE
 ### 4. Payments
 
 1. Put your secret key in `STRIPE_SECRET_KEY`. Start with the test key (`sk_test_…`).
-2. In Stripe, add a webhook for `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`.
+2. In Stripe, add a webhook for `https://your-domain.com/api/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.failed`, `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`.
 3. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 
 There are no products to create in Stripe. Prices and limits live in `src/lib/plans.ts`. A full refund in Stripe takes the pass back by itself. When a host disputes a payment with their bank, you get an email at `NEXT_PUBLIC_SUPPORT_EMAIL`, and the pass goes only if you lose.
+
+**What buyers see.** Before Stripe comes our own order page: the pass, the whole price, who sells it, how to withdraw, and two boxes to tick. The terms version and the time are kept with the order. After paying, the buyer gets an email with the contract and all of the terms, and an invoice made by Stripe, for which Stripe charges a small extra fee. Under "Your orders" they find the invoice and "Withdraw from contract here".
+
+**Withdrawals.** If no photo has arrived since the payment, the money goes back by itself and the pass ends. Otherwise you get an email: work out the share for what was used, tell the buyer, and refund the rest in Stripe within 14 days. After a withdrawal, any refund takes the pass back. Emails and refunds that fail are tried again by the daily clean-up, which also reminds you before the time is up.
+
+Two cases need a command. Buyers may also withdraw by writing to you: record that first, so that they get their proof and the refund counts. And if nothing is left to refund, end the order yourself.
+
+```
+npm run order -- withdraw VC-1A2B3C4D "Nora Benali" nora@example.com
+npm run order -- close VC-1A2B3C4D
+```
+
+**Before real money.** With a live Stripe key, orders are refused until `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_LEGAL_ADDRESS` and `NEXT_PUBLIC_SUPPORT_EMAIL` are set. Nothing is said about VAT until you set `TAX_NOTE` to your accountant's words. Put the same name, address and tax details in Stripe's invoice settings. Give the note in French: it goes on every invoice, and next to the price in both languages.
+
+The terms are in `src/i18n/buyer/terms-en.ts` and `src/i18n/buyer/terms-fr.ts`: always change both. After that, or after changing the two sentences buyers tick (in `en.ts` and `fr.ts` next to them), give `TERMS_VERSION` in `src/lib/orders.ts` the new date.
 
 Stripe only accepts businesses in [certain countries](https://stripe.com/global), so check yours first. Without Stripe the site still works, and every event stays on the free plan.
 
@@ -159,7 +174,7 @@ Point your uptime monitor at `/api/health`. It answers 503 when the database is 
 
 ## Before the first real event
 
-- [ ] **Choose a name you can keep.** "SnapVault" is a registered NetApp trademark for backup software. The name lives in `src/lib/brand.ts`. After changing it, run `npm run brand:images` to redraw the icons and the link preview.
+- [ ] **Check that the name is free.** Search "VowCam" in the EU and French trademark registers before you spend money on it. The name lives in `src/lib/brand.ts` and the logo in `src/lib/logo.ts` and `src/app/icon.svg`. After changing them, run `npm run brand:images` to redraw the icons and the link preview.
 - [ ] **Have the legal pages checked.** `/privacy` and `/terms` describe what the app really does, but they are drafts. The refund rule, the 60 days' notice before closing and the limit on liability are suggestions, not advice. Set `NEXT_PUBLIC_LEGAL_NAME` and `NEXT_PUBLIC_LEGAL_ADDRESS`.
 - [ ] **Have the translations read.** French, Spanish and Arabic (`src/i18n`) have not been checked by native speakers.
 - [ ] **Decide how long you keep photos.** Nothing is ever deleted unless a host deletes it, and storage costs money every month.
@@ -172,6 +187,10 @@ Point your uptime monitor at `/api/health`. It answers 503 when the database is 
 **A photo is never lost between the shutter and the server.** The shot is saved in the browser (IndexedDB) before anything is sent. It leaves from the open page, or from a service worker after the tab is closed where the browser allows that. Repeating an upload is harmless: each shot has its own ID and the server counts it once.
 
 **The shot limit is kept by the server,** inside the same transaction that books the upload, so opening a second tab or going offline does not give a guest more shots.
+
+**Limits hold on the server** (`src/lib/plans.ts`, `src/server/media/room.ts`). Each pass has storage for the whole event and a share of it for one guest. A phone takes one of the event's guest places when its first file arrives, not when it joins, and gives it back when the host blocks it or deletes everything it sent. Clips and voice notes are measured in the file itself. A photo with no room waits on the phone and sends itself when there is some.
+
+**A guest code can be replaced** on the Overview page. Guests whose photos have arrived stay in. Everyone else needs the new code, and so do the printed signs.
 
 **Hidden means hidden.** Before the reveal, no guest gets a photo's address from the server, not even for their own. Hosts can look early, or choose to be surprised with everyone else.
 
@@ -188,10 +207,14 @@ Point your uptime monitor at `/api/health`. It answers 503 when the database is 
 | `src/client` | Camera, film looks, upload queue, gallery and live screen logic |
 | `src/components` | The interface, by area: `guest`, `host`, `live`, `site`, `ui` |
 | `src/lib` | Rules shared by both sides: plans, event rules, media types, dates |
-| `src/i18n` | Guest texts and printed signs in four languages |
+| `src/i18n` | Guest texts and printed signs in four languages, and in `buyer/` everything buyers read in English and French: passes, orders, terms and emails |
 | `src/sw` | The service worker, built into `public/sw.js` |
 | `drizzle` | Database migrations |
 | `tests`, `e2e` | Unit and integration tests, and tests in a real browser |
+
+The website is a separate project. Pass names, prices, limits and the three square and full-page cards exist in both, so change them together: here in `src/lib/plans.ts` and `src/server/print/templates/stationery.ts`.
+
+Colours come in two sets, both in `src/app/globals.css`: the website's slate and gold for hosts, and the film colours for guests (`.film-theme`, set in `src/app/e/layout.tsx`).
 
 Things you may want to change: prices and limits in `src/lib/plans.ts`, the name in `src/lib/brand.ts`, film looks in `src/lib/film.ts`, sign wording in `src/i18n/signs.ts`, and sign layouts in `src/server/print/templates`.
 
@@ -208,6 +231,7 @@ Things you may want to change: prices and limits in `src/lib/plans.ts`, the name
 | `npm run db:seed` | Makes the demo events |
 | `npm run db:generate` | Writes a migration after you change `src/server/db/schema.ts` |
 | `npm run db:migrate` | Updates the database in `DATABASE_URL` |
+| `npm run order` | Records a withdrawal that came by email, or ends an order |
 | `npm run brand:images` | Redraws the icons and the link preview |
 
 Before the first `test:e2e`, run `npx playwright install chromium`, or set `CHROME_PATH` to a Chrome you already have. Your dev server can keep running: the tests use port 3200 and their own database.
@@ -216,6 +240,7 @@ The tests run on the embedded database. To run them on a real Postgres and a rea
 
 ## Known limits
 
+- **Some clips cannot be measured.** Browsers that record WebM or fragmented MP4 often leave the length out of the file. Then the length the phone reports counts, and the storage limit is what stops a made-up one.
 - **Clips are not converted.** Phones that can record MP4 do. The few that only record WebM make clips that older iPhones may not play.
 - **HEIC photos** are turned into JPEG by iPhones as they are picked. Picked on a computer, they are stored as they are, and browsers that cannot show HEIC have no preview.
 - **A guest who clears their browser data** or opens a private window joins as a new guest, with a new roll. That is the price of not asking for an account. Hosts can see and block guests.

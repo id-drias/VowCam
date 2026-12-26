@@ -40,6 +40,8 @@ const envSchema = z.object({
 
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
+  STRIPE_PROMOTION_CODES: flag,
+  TAX_NOTE: optionalString,
 
   CRON_SECRET: optionalString,
 });
@@ -65,7 +67,9 @@ export interface AppConfig {
     | { kind: 'local'; dir: string };
   email: { kind: 'resend'; apiKey: string; from: string } | { kind: 'smtp'; url: string; from: string } | { kind: 'console' };
   google: { clientId: string; clientSecret: string } | null;
-  stripe: { secretKey: string; webhookSecret: string | null } | null;
+  stripe: { secretKey: string; webhookSecret: string | null; promotionCodes: boolean } | null;
+  /** What to say about VAT next to a price. Comes from the accountant; until then nothing is claimed. */
+  taxNote: string | null;
   cronSecret: string | null;
 }
 
@@ -99,7 +103,7 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     if (!env.RESEND_API_KEY && !env.SMTP_URL) {
       problems.push('Set RESEND_API_KEY or SMTP_URL so hosts can receive sign-in links.');
     }
-    if (!env.EMAIL_FROM) problems.push('EMAIL_FROM is required, for example "SnapVault <hello@yourdomain.com>".');
+    if (!env.EMAIL_FROM) problems.push('EMAIL_FROM is required, for example "VowCam <hello@yourdomain.com>".');
   }
 
   const storageKind = env.STORAGE_DRIVER ?? (env.S3_BUCKET ? 's3' : 'local');
@@ -109,7 +113,7 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     throw new Error(`Configuration problems:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);
   }
 
-  const from = env.EMAIL_FROM ?? 'SnapVault <dev@localhost>';
+  const from = env.EMAIL_FROM ?? 'VowCam <dev@localhost>';
 
   return {
     isProduction,
@@ -142,8 +146,9 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
         ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
         : null,
     stripe: env.STRIPE_SECRET_KEY
-      ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? null }
+      ? { secretKey: env.STRIPE_SECRET_KEY, webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? null, promotionCodes: env.STRIPE_PROMOTION_CODES }
       : null,
+    taxNote: env.TAX_NOTE ?? null,
     cronSecret: env.CRON_SECRET ?? null,
   };
 }

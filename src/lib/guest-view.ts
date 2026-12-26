@@ -40,4 +40,6 @@ export interface GuestStateView {
   guest: GuestView | null;
   /** Server clock, so a phone with the wrong time still counts down correctly. */
   serverTime: string;
+  /** The guest code in use now, or null when the event needs none. */
+  accessKey: string | null;
 }

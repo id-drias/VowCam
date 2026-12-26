@@ -76,9 +76,9 @@ export class S3Storage implements StorageDriver {
     }
   }
 
-  async readStart(key: string, length: number): Promise<Uint8Array> {
+  async readBytes(key: string, start: number, length: number): Promise<Uint8Array> {
     const result = await this.client.send(
-      new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${length - 1}` }),
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=${start}-${start + length - 1}` }),
     );
     return (await result.Body?.transformToByteArray()) ?? new Uint8Array();
   }

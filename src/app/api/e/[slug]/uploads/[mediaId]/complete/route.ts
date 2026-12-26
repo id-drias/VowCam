@@ -10,6 +10,6 @@ export async function POST(request: Request, context: RouteContext<'/api/e/[slug
   if (access.denied) return access.denied;
   if (!isUuid(mediaId)) return guestError('not_found');
 
-  const result = await completeUpload(access.guest, mediaId);
+  const result = await completeUpload(access.event, access.guest, mediaId);
   return result.ok ? guestJson({ mediaId: result.mediaId }) : guestError(result.code);
 }

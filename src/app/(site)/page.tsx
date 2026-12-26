@@ -11,13 +11,13 @@ import { sceneById } from '@/lib/scenes';
 
 const MODES = [
   {
-    name: 'Disposable camera',
+    name: 'Disposable Mode',
     sleeve: 'bg-amber',
     text: 'Guests shoot blind, like on film. They get a fixed number of shots, a warm film look, and no way to see the results until everything develops.',
     points: ['Live camera only, so nobody uploads old photos', 'You choose 10 to 50 shots per guest', 'Hidden from guests until your reveal time'],
   },
   {
-    name: 'Open album',
+    name: 'Open Hub Mode',
     sleeve: 'bg-blue text-white',
     text: 'Photos show up as they are taken. Guests can also add pictures from their camera roll, short clips, and voice notes for the guestbook.',
     points: ['Camera roll uploads, many at a time', 'Video clips and an audio guestbook', 'Visible right away, or after you approve them'],
@@ -78,7 +78,7 @@ export default function HomePage() {
             </div>
             <HeroCamera />
           </div>
-          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-16 bg-white sm:h-20" />
+          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 -z-10 h-16 bg-cream sm:h-20" />
         </section>
 
         <section id="how-it-works" className="scroll-mt-4 pt-14 sm:pt-20">
@@ -144,7 +144,7 @@ export default function HomePage() {
         <section id="passes" className="mx-auto max-w-7xl scroll-mt-4 px-5 pt-20 sm:px-8 sm:pt-28">
           <h2 className="max-w-3xl font-display text-3xl leading-tight sm:text-5xl">Pay once for the day</h2>
           <p className="mt-5 mb-10 max-w-2xl text-lg">
-            No subscription. Start on the trial roll, test it with friends, and upgrade the same event when you are ready.
+            No subscription. Start with {PLANS.free.name}, test it with friends, and upgrade the same event when you are ready.
           </p>
           <PassTable
             action={(tier) => (
@@ -207,12 +207,12 @@ function QueuePreview() {
             </div>
             <svg viewBox="0 0 24 24" className="h-7 w-7 flex-none" aria-hidden="true" fill="none" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
               {row.waiting ? (
-                <g stroke="#13235b">
+                <g className="stroke-ink">
                   <circle cx="12" cy="12" r="9" />
                   <path d="M12 7v5.5l3.5 2" />
                 </g>
               ) : (
-                <path d="M4 13 9.5 18.5 20.5 5.5" stroke="#0f5bd7" strokeWidth="3.4" />
+                <path d="M4 13 9.5 18.5 20.5 5.5" className="stroke-blue" strokeWidth="3.4" />
               )}
             </svg>
           </li>

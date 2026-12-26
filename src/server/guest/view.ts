@@ -42,5 +42,7 @@ export async function toGuestState(event: EventRow, guest: GuestSessionRow | nul
     event: await toGuestEvent(event),
     guest: guest && toGuestView(guest),
     serverTime: new Date().toISOString(),
+    // Anyone let in either holds the code or may invite others with it.
+    accessKey: event.requireJoinCode ? event.joinCode : null,
   };
 }

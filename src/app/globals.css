@@ -1,5 +1,12 @@
 @import 'tailwindcss';
 
+/* VowCam's own face. The website uses the same file. Letters it lacks (Łukasz, Çağla) come from Special Gothic. */
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/instrument-sans-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
 @font-face {
   font-family: 'Special Gothic';
   src: url('/fonts/special-gothic-latin.woff2') format('woff2');
@@ -64,29 +71,33 @@
   --color-black: #000000;
 
   /*
-   * Two inks on white stock. A colour negative is amber; printed, it turns into
-   * the opposite colour. These two are exact inverses, so "still developing" is
-   * amber and "developed" is blue everywhere in the product.
+   * The names say what a colour is for, in the words of the film theme at the end of this file: "blue" is the main
+   * colour and "amber" the one for things still developing. Here, on the pages for hosts, they are the website's
+   * slate and gold. On cream, not white.
    */
-  --color-blue: #0f5bd7;
-  --color-blue-dark: #0b47ab;
-  --color-amber: #f0a428;
-  --color-amber-dark: #dd8f10;
+  --color-cream: #faf9f5;
+  --color-blue: #223632;
+  --color-blue-dark: #354743;
+  --color-amber: #d4af37;
+  --color-amber-dark: #c29d28;
 
-  --color-ink: #13235b;
-  --color-ink-soft: #4a5a8f;
-  --color-tint: #e9f0fc;
-  --color-tint-2: #cfdff8;
-  --color-amber-tint: #fdf1da;
+  --color-ink: #223632;
+  --color-ink-soft: #52635f;
+  --color-tint: #ecece8;
+  --color-tint-2: #dadcd6;
+  --color-amber-tint: #f6eed3;
   --color-red: #c5291a;
   --color-red-tint: #fce8e5;
   --color-green: #1a7d44;
 
-  --font-sans: 'Special Gothic', 'Plex Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Special Gothic Expanded One', 'Special Gothic', 'Plex Arabic Display', system-ui, sans-serif;
+  --font-sans: 'Instrument Sans', 'Special Gothic', 'Plex Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans--font-variation-settings: normal;
+  /* Headings are the same face, only heavier. */
+  --font-display: 'Instrument Sans', 'Special Gothic', 'Plex Arabic Display', system-ui, sans-serif;
+  --font-display--font-variation-settings: 'wght' 600;
 
   --radius-*: initial;
-  --radius-card: 4px;
+  --radius-card: 10px;
   --radius-print: 2px;
   --radius-full: 9999px;
 
@@ -99,7 +110,7 @@
 @layer base {
   html {
     color-scheme: light;
-    background: var(--color-white);
+    background: var(--color-cream);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 100%;
@@ -253,6 +264,33 @@
     .negative-flash {
       display: none;
     }
+  }
+}
+
+/* ── Film theme ───────────────────────────────────────────────────────────── */
+
+@layer base {
+  /*
+   * The guests' side, and every picture of their camera. Two inks on white stock: a colour negative is amber; printed,
+   * it turns into the opposite colour. These two are exact inverses, so "still developing" is amber and "developed" is blue.
+   */
+  .film-theme {
+    --color-cream: #ffffff;
+    --color-blue: #0f5bd7;
+    --color-blue-dark: #0b47ab;
+    --color-amber: #f0a428;
+    --color-amber-dark: #dd8f10;
+    --color-ink: #13235b;
+    --color-ink-soft: #4a5a8f;
+    --color-tint: #e9f0fc;
+    --color-tint-2: #cfdff8;
+    --color-amber-tint: #fdf1da;
+    --font-sans: 'Special Gothic', 'Plex Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-display: 'Special Gothic Expanded One', 'Special Gothic', 'Plex Arabic Display', system-ui, sans-serif;
+    --font-display--font-variation-settings: normal;
+    --radius-card: 4px;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
   }
 }
 

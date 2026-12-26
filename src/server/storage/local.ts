@@ -67,10 +67,10 @@ export class LocalStorage implements StorageDriver {
     }
   }
 
-  async readStart(key: string, length: number): Promise<Uint8Array> {
+  async readBytes(key: string, start: number, length: number): Promise<Uint8Array> {
     const file = await open(this.resolve(key), 'r');
     try {
-      const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, 0);
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, start);
       return buffer.subarray(0, bytesRead);
     } finally {
       await file.close();

@@ -19,7 +19,7 @@ interface SignStudioProps {
 type Background = 'color' | 'white';
 
 export function SignStudio({ eventId, words, firstLocale, firstPaper }: SignStudioProps) {
-  const [style, setStyle] = useState<SignStyle>('tent');
+  const [style, setStyle] = useState<SignStyle>('table');
   const [background, setBackground] = useState<Background>('color');
   const [paper, setPaper] = useState<Paper>(firstPaper);
   const [locale, setLocale] = useState<Locale>(firstLocale);
@@ -31,15 +31,17 @@ export function SignStudio({ eventId, words, firstLocale, firstPaper }: SignStud
   const fileUrl = (options: Record<string, string>) =>
     `/api/host/events/${eventId}/print?${new URLSearchParams({ style, background, paper, ...text, ...options })}`;
   const preview = usePreview(fileUrl({ format: 'svg' }));
-  const isEdited = (Object.keys(text) as (keyof SignText)[]).some((key) => text[key] !== words[locale][key]);
   const chosen = SIGN_STYLES.find((option) => option.id === style)!;
+  const prints = (word: 'date' | 'invite' | 'message' | 'steps') => (chosen.words as readonly string[]).includes(word);
+  const backgrounds = 'backgrounds' in chosen ? chosen.backgrounds : null;
+  const isEdited = (Object.keys(text) as (keyof SignText)[]).some((key) => text[key] !== words[locale][key]);
   const sheet = PAPERS[paper];
 
   return (
     <div className="gap-x-14 lg:grid lg:grid-cols-[minmax(0,1fr)_25rem] lg:grid-rows-[auto_1fr]">
       <fieldset className="min-w-0">
         <legend className="font-display text-xl sm:text-2xl">Design</legend>
-        <div className="mt-5 grid grid-cols-3 gap-3 sm:gap-5">
+        <div className="mt-5 grid grid-cols-3 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8">
           {SIGN_STYLES.map((option) => (
             <label key={option.id} className="cursor-pointer">
               <input
@@ -64,21 +66,21 @@ export function SignStudio({ eventId, words, firstLocale, firstPaper }: SignStud
             </label>
           ))}
         </div>
-        {style === 'acrylic' && (
-          <div role="radiogroup" aria-label="Background" className="mt-5 flex flex-wrap gap-x-8">
+        {backgrounds && (
+          <div role="radiogroup" aria-label="Ink and paper" className="mt-5 flex flex-wrap gap-x-8">
             <TickOption
               type="radio"
               name="background"
               checked={background === 'color'}
               onChange={() => setBackground('color')}
-              label="Your camera colour"
+              label={backgrounds.color}
             />
             <TickOption
               type="radio"
               name="background"
               checked={background === 'white'}
               onChange={() => setBackground('white')}
-              label="White, or clear film"
+              label={backgrounds.white}
             />
           </div>
         )}
@@ -165,29 +167,60 @@ export function SignStudio({ eventId, words, firstLocale, firstPaper }: SignStud
               autoComplete="off"
             />
           </Field>
-          <Field label="Welcome line" htmlFor="sign-message">
-            <input
-              id="sign-message"
-              value={text.message}
-              maxLength={SIGN_TEXT_LIMITS.message}
-              onChange={(event) => edit({ message: event.target.value })}
-              className={inputClass}
-              dir={text.message ? 'auto' : directionOf(locale)}
-              autoComplete="off"
-            />
-          </Field>
-          <Field label="Instructions" htmlFor="sign-steps" hint="One per line, up to four.">
-            <textarea
-              id="sign-steps"
-              rows={4}
-              value={text.steps}
-              maxLength={SIGN_TEXT_LIMITS.steps}
-              onChange={(event) => edit({ steps: event.target.value })}
-              className={clsx(inputClass, 'py-2.5')}
-              dir={text.steps ? 'auto' : directionOf(locale)}
-              aria-describedby="sign-steps-note"
-            />
-          </Field>
+          {prints('date') && (
+            <Field label="Date" htmlFor="sign-date" className="max-w-xs">
+              <input
+                id="sign-date"
+                value={text.date}
+                maxLength={SIGN_TEXT_LIMITS.date}
+                onChange={(event) => edit({ date: event.target.value })}
+                className={inputClass}
+                dir={text.date ? 'auto' : directionOf(locale)}
+                autoComplete="off"
+              />
+            </Field>
+          )}
+          {prints('invite') && (
+            <Field label="Short text" htmlFor="sign-invite" hint="Three short lines fit best.">
+              <textarea
+                id="sign-invite"
+                rows={3}
+                value={text.invite}
+                maxLength={SIGN_TEXT_LIMITS.invite}
+                onChange={(event) => edit({ invite: event.target.value })}
+                className={clsx(inputClass, 'py-2.5')}
+                dir={text.invite ? 'auto' : directionOf(locale)}
+                aria-describedby="sign-invite-note"
+              />
+            </Field>
+          )}
+          {prints('message') && (
+            <Field label="Welcome line" htmlFor="sign-message">
+              <input
+                id="sign-message"
+                value={text.message}
+                maxLength={SIGN_TEXT_LIMITS.message}
+                onChange={(event) => edit({ message: event.target.value })}
+                className={inputClass}
+                dir={text.message ? 'auto' : directionOf(locale)}
+                autoComplete="off"
+              />
+            </Field>
+          )}
+          {prints('steps') && (
+            <Field label="Instructions" htmlFor="sign-steps" hint="One per line, up to four.">
+              <textarea
+                id="sign-steps"
+                rows={4}
+                value={text.steps}
+                maxLength={SIGN_TEXT_LIMITS.steps}
+                onChange={(event) => edit({ steps: event.target.value })}
+                className={clsx(inputClass, 'py-2.5')}
+                dir={text.steps ? 'auto' : directionOf(locale)}
+                aria-describedby="sign-steps-note"
+              />
+            </Field>
+          )}
           {isEdited && (
             <Button variant="quiet" className="-mt-3!" onClick={() => edit(words[locale])}>
               Put our wording back

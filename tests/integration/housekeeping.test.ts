@@ -7,8 +7,10 @@ import { GET as card } from '@/app/api/e/[slug]/card/route';
 import { GET as manifest } from '@/app/e/[slug]/manifest.webmanifest/route';
 import { cleanUp } from '@/server/cleanup';
 import { getDb } from '@/server/db';
-import { guestSessions, mediaItems, rateLimits, sessions, type EventRow } from '@/server/db/schema';
+import { droppedFiles, guestSessions, mediaItems, rateLimits, sessions, type EventRow } from '@/server/db/schema';
 import { resetConfig } from '@/server/env';
+import { deleteEvent } from '@/server/events/mutations';
+import { deleteMedia } from '@/server/media/mutations';
 import { rateLimit } from '@/server/rate-limit';
 import { getStorage } from '@/server/storage';
 import { createHost, readEvent, seedEvent, withTestApp } from '../helpers/app';
@@ -19,7 +21,7 @@ withTestApp();
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
 describe('the daily clean-up', () => {
-  it('gives back shots whose photo never arrived, but waits two weeks first', async () => {
+  it('gives back shots whose photo never arrived, but waits two days first', async () => {
     const event = await seedEvent();
     const { body } = await joinAs(event);
     const guest = phone(event, body.token);
@@ -30,8 +32,8 @@ describe('the daily clean-up', () => {
     await guest.send(lost.body.targets!.original.url, lost.bytes);
 
     const db = await getDb();
-    await db.update(mediaItems).set({ createdAt: daysAgo(15) }).where(eq(mediaItems.id, lost.body.mediaId));
-    await db.update(mediaItems).set({ createdAt: daysAgo(13) }).where(eq(mediaItems.id, recent.body.mediaId));
+    await db.update(mediaItems).set({ createdAt: daysAgo(3) }).where(eq(mediaItems.id, lost.body.mediaId));
+    await db.update(mediaItems).set({ createdAt: daysAgo(1) }).where(eq(mediaItems.id, recent.body.mediaId));
     const [row] = await db.select().from(mediaItems).where(eq(mediaItems.id, lost.body.mediaId));
 
     expect(await cleanUp()).toEqual({ abandonedUploads: 1 });
@@ -41,6 +43,42 @@ describe('the daily clean-up', () => {
     expect((await db.select().from(guestSessions).where(eq(guestSessions.eventId, event.id)))[0]!.shotsUsed).toBe(2);
     expect(await getStorage().head(row!.storageKey)).toBeNull();
     expect(await cleanUp()).toEqual({ abandonedUploads: 0 });
+  });
+
+  it('removes a file again that arrived after its photo was deleted', async () => {
+    const event = await seedEvent();
+    const { body } = await joinAs(event);
+    const guest = phone(event, body.token);
+    const booking = await guest.reserve();
+    const { url } = booking.body.targets!.original;
+    await guest.send(url, booking.bytes);
+    await guest.complete(booking.body.mediaId);
+    const [{ storageKey } = { storageKey: '' }] = await (await getDb()).select().from(mediaItems).where(eq(mediaItems.id, booking.body.mediaId));
+    await deleteMedia(event.id, [booking.body.mediaId]);
+    expect(await getStorage().head(storageKey)).toBeNull();
+
+    // The link still works for a few minutes.
+    expect((await guest.send(url, booking.bytes)).status).toBe(200);
+    await cleanUp();
+    expect(await getStorage().head(storageKey)).not.toBeNull();
+    await cleanUp(daysAgo(-2));
+    expect(await getStorage().head(storageKey)).toBeNull();
+    expect(await (await getDb()).select().from(droppedFiles)).toEqual([]);
+  });
+
+  it('removes what storage would not delete the first time', async () => {
+    const event = await seedEvent();
+    const { body } = await joinAs(event);
+    const { mediaId } = await phone(event, body.token).shoot();
+    const [item] = await (await getDb()).select().from(mediaItems).where(eq(mediaItems.id, mediaId!));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const down = vi.spyOn(getStorage(), 'remove').mockRejectedValue(new Error('storage is down'));
+    await deleteEvent(event);
+    down.mockRestore();
+    logged.mockRestore();
+    expect(await getStorage().head(item!.storageKey)).not.toBeNull();
+    await cleanUp(daysAgo(-2));
+    for (const key of [item!.storageKey, item!.thumbnailKey!]) expect(await getStorage().head(key)).toBeNull();
   });
 
   it('ends sessions that have run out and leaves the others', async () => {

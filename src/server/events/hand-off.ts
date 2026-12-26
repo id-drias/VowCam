@@ -1,5 +1,6 @@
 import 'server-only';
 import type { EventFormValues } from '@/components/host/event-form/event-form';
+import { isBuyerLocale, type BuyerLocale } from '@/i18n/buyer/locale';
 import type { Tier } from '@/lib/plans';
 import { linkFor } from '@/lib/slug';
 import { addDays } from '@/lib/time';
@@ -12,6 +13,8 @@ export interface HandOff {
   /** The form as it opens, with what the couple already chose. */
   values: EventFormValues;
   pass: PaidTier | null;
+  /** The language they read the website in, if we sell in it. */
+  locale: BuyerLocale | null;
   /** This page again, for after signing in. */
   path: string;
 }
@@ -20,7 +23,7 @@ export const paidTier = (value: unknown): PaidTier | null => (value === 'standar
 
 /**
  * What people filled in on the website before they had an account:
- * /dashboard/new?title=Nora+%26+Sami&date=2027-06-12&mode=hybrid&pass=pro.
+ * /dashboard/new?title=Nora+%26+Sami&date=2027-06-12&mode=hybrid&pass=pro&lang=fr.
  * Anyone can write such a link, so it only ever fills in a form. Whatever does
  * not fit is left out.
  */
@@ -30,8 +33,10 @@ export function readHandOff(query: Query): HandOff {
   const date = isDate(text('date')) ? text('date') : '';
   const mode = text('mode') === 'hybrid' ? 'hybrid' : text('mode') === 'disposable' ? 'disposable' : null;
   const pass = paidTier(text('pass'));
+  const lang = text('lang');
+  const locale = isBuyerLocale(lang) ? lang : null;
 
-  const kept = new URLSearchParams(Object.entries({ title, date, mode, pass }).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  const kept = new URLSearchParams(Object.entries({ title, date, mode, pass, lang: locale }).filter((entry): entry is [string, string] => Boolean(entry[1])));
   return {
     values: {
       ...NEW_EVENT_VALUES,
@@ -44,6 +49,7 @@ export function readHandOff(query: Query): HandOff {
       ...(mode === 'hybrid' && { reveal: 'instant' as const }),
     },
     pass,
+    locale,
     // Sign-in turns away return addresses with a bare asterisk in them.
     path: `/dashboard/new${kept.size > 0 ? `?${kept.toString().replaceAll('*', '%2A')}` : ''}`,
   };

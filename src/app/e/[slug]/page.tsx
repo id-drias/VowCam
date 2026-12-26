@@ -29,7 +29,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const { title } = event;
   // The hosts' own words, in their own language, if they wrote any.
   const description = event.welcomeMessage || 'Tap to open the camera. No app needed.';
-  const query = `?k=${event.joinCode}`;
+  // An event that needs no code must not show it to everyone who reads the page's source.
+  const query = event.requireJoinCode ? `?k=${event.joinCode}` : '';
   const image = { url: `${await getAppUrl()}/api/e/${slug}/card${query}`, ...CARD_SIZE, alt: title };
   return {
     ...PRIVATE,

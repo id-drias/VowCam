@@ -33,7 +33,7 @@ export function HostTile({ item, name, description, isSelected, isSelecting, pla
         className={clsx(
           'relative aspect-[3/4] overflow-hidden rounded-print',
           item.kind === 'AUDIO' ? 'bg-blue' : 'bg-tint-2',
-          isSelected && 'outline-4 -outline-offset-4 outline-blue',
+          isSelected && 'outline-4 -outline-offset-4 outline-amber',
           item.isHidden && 'opacity-60 grayscale',
         )}
       >

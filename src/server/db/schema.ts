@@ -14,6 +14,9 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { BuyerLocale } from '@/i18n/buyer/locale';
+import type { Locale } from '@/i18n/locales';
+import type { EmailMessage } from '@/server/email';
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -27,6 +30,8 @@ export const users = pgTable('users', {
   email: text('email').notNull().unique(),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
+  /** For emails about their events. The one they last chose or bought in. */
+  locale: text('locale').$type<BuyerLocale>().notNull().default('en'),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
@@ -102,6 +107,8 @@ export const events = pgTable(
     /** Carried inside the QR code so a guessed link cannot open the gallery. */
     joinCode: text('join_code').notNull(),
     requireJoinCode: boolean('require_join_code').notNull().default(true),
+    /** Codes the host has replaced. Phones and screens still trying one are told so, and not taken for someone guessing. */
+    retiredCodes: jsonb('retired_codes').$type<string[]>().notNull().default([]),
 
     title: text('title').notNull(),
     eventDate: date('event_date', { mode: 'string' }).notNull(),
@@ -127,9 +134,14 @@ export const events = pgTable(
     /** When the host last closed the camera. Shots taken before this still count when a phone reconnects. */
     closedAt: instant('closed_at'),
 
-    /** Running totals, changed in the same statement that enforces the plan limits. */
+    /** Running totals behind the plan limits. src/server/media/room.ts says what counts, and is the only place that changes them. */
     guestCount: integer('guest_count').notNull().default(0),
     mediaCount: integer('media_count').notNull().default(0),
+    storageBytes: bigint('storage_bytes', { mode: 'number' }).notNull().default(0),
+    /** When a guest's file last arrived. Stays when files are deleted: it says whether a pass has been used. */
+    lastFileAt: instant('last_file_at'),
+    /** The hosts know that the photos have developed: they got the email, or did it themselves. */
+    readyToldAt: instant('ready_told_at'),
 
     createdAt: instant('created_at').notNull().defaultNow(),
     updatedAt: instant('updated_at').notNull().defaultNow(),
@@ -158,6 +170,8 @@ export const guestSessions = pgTable(
     displayName: text('display_name'),
     shotsUsed: integer('shots_used').notNull().default(0),
     isBlocked: boolean('is_blocked').notNull().default(false),
+    /** Counts as one of the event's guests: something they sent has arrived and is still there. */
+    hasPlace: boolean('has_place').notNull().default(false),
     createdAt: instant('created_at').notNull().defaultNow(),
     lastSeenAt: instant('last_seen_at').notNull().defaultNow(),
   },
@@ -200,6 +214,8 @@ export const mediaItems = pgTable(
     originalFilename: text('original_filename').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    /** With the small version and the clean copy the phone sends along. */
+    storedBytes: bigint('stored_bytes', { mode: 'number' }).notNull().default(0),
     width: integer('width'),
     height: integer('height'),
     durationMs: integer('duration_ms'),
@@ -246,6 +262,65 @@ export const exportParts = pgTable(
   (table) => [uniqueIndex('export_parts_number_idx').on(table.eventId, table.number)],
 );
 
+/** Stored files whose rows are gone, until the daily clean-up has removed them for certain. See server/media/files.ts. */
+export const droppedFiles = pgTable(
+  'dropped_files',
+  {
+    key: text('key').primaryKey(),
+    removeAfter: instant('remove_after').notNull(),
+  },
+  (table) => [index('dropped_files_due_idx').on(table.removeAfter)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Reports                                                              */
+/* ------------------------------------------------------------------ */
+
+export const reportReason = pgEnum('report_reason', ['me', 'illegal', 'other']);
+export const reportOutcome = pgEnum('report_outcome', ['removed', 'kept']);
+
+/** Somebody said that a photo should not be there. Outlives the photo, so that we can say what was done. */
+export const reports = pgTable(
+  'reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    eventId: uuid('event_id').references(() => events.id, { onDelete: 'set null' }),
+    eventTitle: text('event_title').notNull(),
+    mediaItemId: uuid('media_item_id').references(() => mediaItems.id, { onDelete: 'set null' }),
+    reason: reportReason('reason').notNull(),
+    message: text('message'),
+    /** Only if they want an answer, in the language they reported in. */
+    email: text('email'),
+    locale: text('locale').$type<Locale>().notNull().default('en'),
+    /** The report took the photo out of sight until somebody looks at it. */
+    hidIt: boolean('hid_it').notNull().default(false),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    resolvedAt: instant('resolved_at'),
+    outcome: reportOutcome('outcome'),
+  },
+  (table) => [index('reports_media_idx').on(table.mediaItemId), index('reports_event_idx').on(table.eventId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Email                                                                */
+/* ------------------------------------------------------------------ */
+
+/** Emails to send once, or that were sent. See server/email/outbox.ts. */
+export const outbox = pgTable(
+  'outbox',
+  {
+    /** What it is about, such as "created:" and the event. */
+    key: text('key').primaryKey(),
+    eventId: uuid('event_id').references(() => events.id, { onDelete: 'cascade' }),
+    /** Emptied once it is sent. */
+    message: jsonb('message').$type<EmailMessage>(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    claimedAt: instant('claimed_at'),
+    sentAt: instant('sent_at'),
+  },
+  (table) => [index('outbox_event_idx').on(table.eventId), index('outbox_waiting_idx').on(table.createdAt).where(sql`${table.sentAt} is null`)],
+);
+
 /* ------------------------------------------------------------------ */
 /* Payments                                                             */
 /* ------------------------------------------------------------------ */
@@ -279,11 +354,38 @@ export const payments = pgTable(
     /** The latest dispute the owner was told about: Stripe's id and status for it. */
     disputeId: text('dispute_id'),
     disputeStatus: text('dispute_status'),
+
+    /** When the buyer ticked both boxes on the order page, and which version of the terms they saw. */
+    consentedAt: instant('consented_at'),
+    termsVersion: text('terms_version'),
+    /** The language of the order page. The contract and every email about the order are in it too. */
+    locale: text('locale').$type<BuyerLocale>().notNull().default('en'),
+    /** From the billing address, for VAT: sales to other EU countries count towards a yearly limit. */
+    buyerCountry: text('buyer_country'),
+    confirmationSentAt: instant('confirmation_sent_at'),
+
+    /** The buyer's withdrawal: when, in whose name, and where the acknowledgement went. */
+    withdrawnAt: instant('withdrawn_at'),
+    withdrawnName: text('withdrawn_name'),
+    withdrawalEmail: text('withdrawal_email'),
+    withdrawalSentAt: instant('withdrawal_sent_at'),
+    /** Nothing was used, so all of it goes back without anyone looking at it. */
+    refundDue: boolean('refund_due').notNull().default(false),
+    /** Set when the event is deleted: its last file, if that came after this was paid. */
+    usedAt: instant('used_at'),
+    /** Paid, but the event was gone or already had the pass. */
+    boughtNothing: boolean('bought_nothing').notNull().default(false),
+    /** The owner heard of the withdrawal, or of money that bought nothing, and was reminded before the time was up. */
+    ownerToldAt: instant('owner_told_at'),
+    ownerRemindedAt: instant('owner_reminded_at'),
+    /** Somebody is sending an email about this order. Runs out by itself if they never finish. */
+    mailClaimedAt: instant('mail_claimed_at'),
   },
   (table) => [
     uniqueIndex('payments_checkout_idx').on(table.checkoutId),
     index('payments_event_idx').on(table.eventId, table.createdAt),
     index('payments_payment_idx').on(table.paymentId),
+    index('payments_host_idx').on(table.hostId),
   ],
 );
 
@@ -327,5 +429,6 @@ export type EventRow = typeof events.$inferSelect;
 export type NewEventRow = typeof events.$inferInsert;
 export type GuestSessionRow = typeof guestSessions.$inferSelect;
 export type MediaItemRow = typeof mediaItems.$inferSelect;
+export type ReportRow = typeof reports.$inferSelect;
 export type ExportPartRow = typeof exportParts.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;

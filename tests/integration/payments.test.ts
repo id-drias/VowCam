@@ -4,6 +4,7 @@ import Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as webhook } from '@/app/api/stripe/webhook/route';
 import { BRAND } from '@/lib/brand';
+import { TERMS_VERSION } from '@/lib/orders';
 import { CURRENCY, PLANS, upgradePriceCents, type Tier } from '@/lib/plans';
 import { getDb } from '@/server/db';
 import { events, payments, users, type EventRow } from '@/server/db/schema';
@@ -18,6 +19,7 @@ withTestApp();
 
 const SECRET = 'whsec_test';
 const stripe = new Stripe('sk_test_123');
+const agreed = { termsVersion: TERMS_VERSION, locale: 'en' as const, at: new Date() };
 
 async function order(eventId: string, hostId: string, from: Tier, tier: Tier, checkoutId: string) {
   const db = await getDb();
@@ -71,7 +73,7 @@ describe('test checkout', () => {
     await order(event.id, event.hostId, 'free', 'standard', 'cs_first');
     await markPaid('cs_first', 'pi_first');
 
-    const url = await startCheckout(event, { id: event.hostId, email: 'a@example.com' }, 'pro', 'http://localhost:3000');
+    const url = await startCheckout(event, { id: event.hostId, email: 'a@example.com' }, 'pro', 'http://localhost:3000', agreed);
     const checkoutId = new URL(url).searchParams.get('checkout')!;
     const [pending] = await db.select().from(payments).where(eq(payments.checkoutId, checkoutId));
     expect(pending).toMatchObject({ amountCents: 3000, currency: 'eur', status: 'pending', provider: 'test' });
@@ -84,7 +86,7 @@ describe('test checkout', () => {
   it('refuses to sell the same pass twice', async () => {
     const event = await seedEvent({ tier: 'pro' });
     await expect(
-      startCheckout(event, { id: event.hostId, email: 'a@example.com' }, 'standard', 'http://localhost:3000'),
+      startCheckout(event, { id: event.hostId, email: 'a@example.com' }, 'standard', 'http://localhost:3000', agreed),
     ).rejects.toThrow(/not an upgrade/);
   });
 });
@@ -97,7 +99,7 @@ describe('after a price change', () => {
   });
   async function buy(eventId: string, tier: Tier) {
     const event = await readEvent(eventId);
-    const url = await startCheckout(event, { id: event.hostId, email: 'a@example.com' }, tier, 'http://localhost:3000');
+    const url = await startCheckout(event, { id: event.hostId, email: 'a@example.com' }, tier, 'http://localhost:3000', agreed);
     return (await markPaid(new URL(url).searchParams.get('checkout')!, `pi_${eventId}_${tier}`))!.payment;
   }
 
@@ -354,7 +356,7 @@ describe('checkouts of one event', () => {
   });
 
   const start = async (event: EventRow, tier: Tier) => {
-    const url = await startCheckout(await readEvent(event.id), { id: event.hostId, email: 'a@example.com' }, tier, 'http://localhost:3000');
+    const url = await startCheckout(await readEvent(event.id), { id: event.hostId, email: 'a@example.com' }, tier, 'http://localhost:3000', agreed);
     return { url, session: fake.sessions.get(url.split('/').at(-1)!)! };
   };
   const pay = async (session: { id: string; status: string; payment_status: string }) => {
@@ -445,7 +447,7 @@ describe('checkouts of one event', () => {
     for (const id of ['cs_one', 'cs_two']) fake.sessions.set(id, { id, url: '', status: 'complete', payment_status: 'paid', payment_intent: `pi_${id}` });
     await send('checkout.session.completed', fake.sessions.get('cs_one')!);
     await send('checkout.session.completed', fake.sessions.get('cs_two')!);
-    // Two Standard passes used to add up to a Pro one.
+    // Two 'standard' passes used to add up to a 'pro' one.
     expect((await readEvent(event.id)).tier).toBe('standard');
     expect(complaints).toHaveBeenCalledWith(expect.stringContaining('pi_cs_two'), expect.anything());
   });

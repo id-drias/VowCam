@@ -8,10 +8,12 @@ import { contentDisposition } from '@/server/storage/disposition';
 
 const querySchema = z.object({
   format: z.enum(['svg', 'png', 'pdf']).default('svg'),
-  style: z.enum([...SIGN_STYLES.map((style) => style.id), 'qr'] as const).default('tent'),
+  style: z.enum([...SIGN_STYLES.map((style) => style.id), 'qr'] as const).default('table'),
   paper: z.enum(Object.keys(PAPERS) as [keyof typeof PAPERS]).default('a4'),
   background: z.enum(['color', 'white']).default('color'),
   title: z.string().max(SIGN_TEXT_LIMITS.title).default(''),
+  date: z.string().max(SIGN_TEXT_LIMITS.date).default(''),
+  invite: z.string().max(SIGN_TEXT_LIMITS.invite).default(''),
   message: z.string().max(SIGN_TEXT_LIMITS.message).default(''),
   steps: z.string().max(SIGN_TEXT_LIMITS.steps).default(''),
   codeLabel: z.string().max(SIGN_TEXT_LIMITS.codeLabel).default('Code'),

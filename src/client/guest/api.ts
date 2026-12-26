@@ -13,6 +13,10 @@ export class RefusedError extends Error {
   }
 }
 
+/** The code this page came with no longer opens the event. */
+export const isShutOut = (error: unknown): boolean =>
+  error instanceof RefusedError && (error.code === 'code_required' || error.code === 'blocked');
+
 /** The request never got an answer: no signal, a timeout, or the server is down. */
 export class UnreachableError extends Error {
   constructor(cause?: unknown) {

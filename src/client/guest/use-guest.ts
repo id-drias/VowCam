@@ -1,14 +1,15 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addToQueue, finishRaw, getSession, listQueue, saveSession, type QueuedItem, type StoredSession } from '@/client/queue/db';
+import { addToQueue, finishRaw, forgetToken, getSession, listQueue, saveSession, storeNewKey, type QueuedItem, type StoredSession } from '@/client/queue/db';
 import { announce, onQueueMessage } from '@/client/queue/channel';
 import { developLeftovers } from '@/client/queue/leftovers';
 import { isOnHold, syncQueue } from '@/client/queue/sync';
 import { shotsLeft, usesShot } from '@/lib/event-rules';
 import type { GuestEventView, GuestStateView } from '@/lib/guest-view';
 import type { MediaKind, MediaSource } from '@/lib/media-rules';
-import { fetchState, join, UnreachableError } from './api';
+import { fetchState, isShutOut, join, UnreachableError } from './api';
 
 const RETRY_EVERY_MS = 15_000;
 
@@ -34,7 +35,7 @@ export interface Guest {
   /** Server time minus phone time, for countdowns. */
   clockOffset: number;
   waiting: QueuedItem[];
-  /** Refused, for good or until the hosts make room. */
+  /** Refused, for good or until something changes: see `isOnHold`. */
   refused: QueuedItem[];
   sending: ReadonlySet<string>;
   /** Grows with every delivered file, so the gallery knows to look again. */
@@ -71,6 +72,7 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
   const [sentCount, setSentCount] = useState(0);
   const { event } = state;
   const { id: eventId, slug } = event;
+  const router = useRouter();
 
   const readPhone = useCallback(async () => {
     const [queue, stored] = await Promise.all([listQueue(eventId), getSession(eventId)]);
@@ -85,6 +87,12 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
       const askedAt = Date.now();
       const next = await fetchState(slug, { token: stored?.token, key: accessKey });
       setState(next);
+      // This phone stays in, but would invite others with the old code.
+      if (next.accessKey !== accessKey) router.refresh();
+      if (!next.guest && stored?.token) {
+        await forgetToken(eventId, stored.token);
+        await readPhone();
+      }
       setClockOffset(new Date(next.serverTime).getTime() - (askedAt + Date.now()) / 2);
       const current = await getSession(eventId).catch(() => undefined);
       if (next.guest && current) {
@@ -96,10 +104,12 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
         setSession(merged);
       }
     } catch (error) {
+      // The hosts changed the code: the server's page asks for the new one. What is waiting stays on the phone.
+      if (isShutOut(error)) router.refresh();
       // Offline: carry on with what the phone already knows.
-      if (!(error instanceof UnreachableError)) console.warn('[guest]', error);
+      else if (!(error instanceof UnreachableError)) console.warn('[guest]', error);
     }
-  }, [accessKey, eventId, slug]);
+  }, [accessKey, eventId, readPhone, router, slug]);
 
   // Match the phone's memory with the server's on arrival, then keep the queue moving.
   useEffect(() => {
@@ -107,6 +117,8 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
     async function arrive() {
       const stored = await readPhone();
       if (stopped) return;
+      // Scanned again after the hosts changed the code. Uploads on hold go out with the new one.
+      if (stored && accessKey && stored.key !== accessKey) await storeNewKey(eventId, accessKey);
       if (!stored && initial.guest) {
         await saveSession({
           eventId,
@@ -174,13 +186,14 @@ export function useGuest(initial: GuestStateView, accessKey: string | null): Gue
         await saveSession(ready).catch(() => {});
         setSession(ready);
       } catch (error) {
+        if (isShutOut(error)) router.refresh();
         if (!(error instanceof UnreachableError)) throw error;
         // No signal at the door: let them in, and sign in with the first upload.
         await saveSession(base);
         setSession(base);
       }
     },
-    [accessKey, eventId, slug],
+    [accessKey, eventId, router, slug],
   );
 
   const add = useCallback(

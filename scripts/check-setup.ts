@@ -33,8 +33,9 @@ const CHECKS: [name: string, run: () => Promise<Outcome>][] = [
   ['Email', () => email(settings.email)],
   ['Google', async () => google(settings.google)],
   ['Payments', () => payments(settings.stripe)],
-  ['Cleanup', async () => (settings.cronSecret ? ok('CRON_SECRET is set. Call /api/cron/cleanup once a day.') : notSet('CRON_SECRET. Unfinished uploads are never tidied up.'))],
+  ['Cleanup', async () => (settings.cronSecret ? ok('CRON_SECRET is set. Call /api/cron/cleanup once a day.') : (settings.stripe ? problem : notSet)('CRON_SECRET is missing. Refunds and order emails that fail are never tried again, and unfinished uploads are never tidied up.'))],
   ['Contact', async () => contact()],
+  ['Selling', async () => selling(settings)],
 ];
 
 function checkAddress(appUrl: string | null): Outcome {
@@ -84,7 +85,14 @@ async function payments(target: AppConfig['stripe']): Promise<Outcome> {
 
 function contact(): Outcome {
   const unset = ['NEXT_PUBLIC_SUPPORT_EMAIL', 'NEXT_PUBLIC_LEGAL_NAME', 'NEXT_PUBLIC_LEGAL_ADDRESS'].filter((name) => !process.env[name]?.trim());
-  return unset.length > 0 ? notSet(`${unset.join(', ')}. Set them before building.`) : ok(BRAND.supportEmail);
+  return unset.length > 0 ? notSet(`${unset.join(', ')}. Set them before building. Without them, real payments are refused.`) : ok(BRAND.supportEmail);
+}
+
+/** What the law wants next to a price. Only the owner, an accountant or a lawyer knows the answers. */
+function selling(target: AppConfig): Outcome {
+  const unset = ['NEXT_PUBLIC_LEGAL_REGISTRATION', 'NEXT_PUBLIC_SUPPORT_PHONE', 'NEXT_PUBLIC_CONSUMER_MEDIATOR'].filter((name) => !process.env[name]?.trim());
+  if (!target.taxNote) unset.unshift('TAX_NOTE (ask your accountant)');
+  return unset.length > 0 ? notSet(`${unset.join(', ')}. Buyers in France and most of the EU have to be told.`) : ok(`prices say "${target.taxNote}"`);
 }
 
 const states: Record<string, Outcome['state']> = {};

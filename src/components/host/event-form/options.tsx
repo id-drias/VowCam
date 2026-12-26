@@ -29,11 +29,12 @@ interface TickOptionProps {
   label: ReactNode;
   description?: ReactNode;
   disabled?: boolean;
+  required?: boolean;
   className?: string;
 }
 
 /** A printed box to tick, with the whole line as the target. */
-export function TickOption({ type, name, value, checked, onChange, label, description, disabled, className }: TickOptionProps) {
+export function TickOption({ type, name, value, checked, onChange, label, description, disabled, required, className }: TickOptionProps) {
   return (
     <label className={clsx('flex min-h-11 cursor-pointer gap-3 py-2', disabled && 'cursor-not-allowed opacity-55', className)}>
       <input
@@ -42,6 +43,7 @@ export function TickOption({ type, name, value, checked, onChange, label, descri
         value={value}
         checked={checked}
         disabled={disabled}
+        required={required}
         onChange={(event) => onChange(event.target.checked)}
         className="peer sr-only"
       />

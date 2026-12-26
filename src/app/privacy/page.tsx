@@ -8,7 +8,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy"
-      updated="December 17, 2026"
+      updated="26 December 2026"
       intro="Your party photos belong to the people at the party. We store them, show them to the people the hosts invited, and do nothing else with them."
       sections={[
         {
@@ -42,7 +42,11 @@ export default function PrivacyPage() {
             <>
               <p>We store your email address, your name if you sign in with Google, your events with their settings, and your payments.</p>
               <p>
-                Card details go straight to Stripe, our payment provider. We never see them. While you are signed in we keep your
+                With each order we keep your email address, the country of your billing address, and when you accepted which terms. If you
+                withdraw, we keep the name and email address you give us for it.
+              </p>
+              <p>
+                Card details and your billing address go straight to Stripe, our payment provider, which also makes your invoice. We never see your card number. While you are signed in we keep your
                 browser type and IP address with your session, to protect your account.
               </p>
             </>
@@ -78,7 +82,7 @@ export default function PrivacyPage() {
           body: (
             <ul>
               <li>Events and their photos stay until the hosts delete them. Deleting an event removes every file in it.</li>
-              <li>Uploads that never finished are dropped after two weeks.</li>
+              <li>Uploads that never finished are dropped after two days.</li>
               <li>Host sessions end after 30 days without a visit.</li>
               <li>Records of payments stay with Stripe, and in our books, as long as tax law requires.</li>
             </ul>
@@ -89,7 +93,7 @@ export default function PrivacyPage() {
           body: (
             <p>
               Only the ones the site needs: one that keeps hosts signed in, one per event that remembers a guest’s phone, and one for
-              the language a guest picked. There are no advertising or tracking cookies, which is why you did not see a banner.
+              the language a guest or a buyer picked. There are no advertising or tracking cookies, which is why you did not see a banner.
             </p>
           ),
         },
@@ -97,7 +101,7 @@ export default function PrivacyPage() {
           heading: 'Companies that help us',
           body: (
             <p>
-              We use a hosting company, a storage provider for the photos, an email service for sign-in links, and Stripe for payments.
+              We use a hosting company, a storage provider for the photos, an email service for sign-in links and for emails about your orders, and Stripe for payments.
               They handle data for us and only to do that job. Write to <SupportLink /> for the current list.
             </p>
           ),

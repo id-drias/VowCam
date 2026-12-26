@@ -114,6 +114,13 @@ function Pictures({ kind, onLocked, onCamera, developing }: PicturesProps) {
     if (isLocked) onLocked();
   }, [isLocked, onLocked]);
 
+  // Looking again takes this phone to the code screen if the hosts changed the code.
+  const isShutOut = gallery.refusal === 'code_required' || gallery.refusal === 'blocked';
+  const { refresh } = guest;
+  useEffect(() => {
+    if (isShutOut) void refresh();
+  }, [isShutOut, refresh]);
+
   const name = (item: MediaView) => item.by ?? t.aGuest;
   const describe = useCallback(
     (item: MediaView) => {

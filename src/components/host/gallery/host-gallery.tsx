@@ -146,7 +146,7 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
 
   return (
     <>
-      <div className="z-20 -mx-5 border-b-2 border-ink bg-white px-5 py-3 sm:sticky sm:top-0 sm:mx-0 sm:px-0">
+      <div className="z-20 -mx-5 border-b-2 border-ink bg-cream px-5 py-3 sm:sticky sm:top-0 sm:mx-0 sm:px-0">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="-mx-1 flex flex-wrap gap-1" role="group" aria-label="Status">
             {FILTERS.filter(({ id }) => id !== 'approved' || requireModeration || (counts?.pending ?? 0) > 0).map(({ id, label }) => (
@@ -225,7 +225,7 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
               variant="outline"
               action={async () => save((current) => (filter === 'hidden' ? current : []), () => setGuestBlockedAction(eventId, guest.id, true))}
               question={`Block ${guestName(guest.name)}?`}
-              detail={<p>This phone cannot add anything else, and what it sent disappears from the gallery and the live screen. You can undo this.</p>}
+              detail={<p>This phone cannot add anything else, and what it sent disappears from the gallery and the live screen. If they come back as somebody new, make a new guest code on the Overview page. You can undo this.</p>}
               confirmLabel="Block"
             >
               Block this guest
@@ -293,7 +293,7 @@ export function HostGallery({ eventId, timezone, requireModeration }: HostGaller
       {status === 'ready' && pages.nextCursor && <LoadMore label="Show more" loading={pages.loadingMore} onLoad={pages.loadMore} />}
 
       {selected.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-ink bg-cream px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 sm:px-8" role="toolbar" aria-label="Selected files">
             <p className="me-2 min-w-24 font-semibold" aria-live="polite">
               {selected.length} selected

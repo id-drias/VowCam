@@ -4,6 +4,7 @@ which is copied below. You may use them in print and on commercial sites.
 IBM Plex Sans Arabic: Copyright 2019 IBM Corp. All rights reserved.
 Special Gothic Expanded One: Copyright 2022 The Special-Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic)
 Special Gothic: Copyright 2023 The Special Gothic Project Authors (https://github.com/AlistairMcCready/Special-Gothic/)
+Instrument Sans: Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
 
 
 -----------------------------------------------------------

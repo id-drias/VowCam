@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { DevelopOptions } from '@/client/film/develop';
+import { usesShot } from '@/lib/event-rules';
 import type { MediaKind, MediaSource } from '@/lib/media-rules';
 
 /** One shot or file waiting on the phone. The bytes live in a separate store so lists stay light. */
@@ -20,11 +21,14 @@ export interface QueuedItem {
   reserved: boolean;
   /** "raw" is a shot that is safe on the phone but not developed yet. */
   state: 'raw' | 'waiting' | 'rejected';
-  /** Error code from the server when it refused this item, for good or until the event has room. */
+  /** Error code from the server when it refused this item, for good or until the hosts make room or the guest has the new code. */
   reason: string | null;
   /** How to finish a raw shot, kept with it so a closed tab can pick up where it left off. */
   film: (DevelopOptions & { keepClean: boolean }) | null;
+  /** Tries of any kind, for the pause before the next one. */
   attempts: number;
+  /** Times the server said no without a reason we know. Being offline does not count. */
+  refusals?: number;
   nextAttemptAt: number;
   createdAt: number;
 }
@@ -128,6 +132,53 @@ export async function markReserved(item: QueuedItem, shotsUsed: number): Promise
   ]);
   if (current) await tx.objectStore('items').put({ ...current, reserved: true });
   if (session) await tx.objectStore('sessions').put({ ...session, shotsUsed: Math.max(session.shotsUsed, shotsUsed) });
+  await tx.done;
+}
+
+/**
+ * The server has no booking for this item and no room for one, or not with the old code. If it was counted there, it no
+ * longer is.
+ */
+export async function holdItem(item: QueuedItem, reason: string, nextAttemptAt: number): Promise<void> {
+  const db = await queueDb();
+  const tx = db.transaction(['items', 'sessions'], 'readwrite');
+  const [current, session] = await Promise.all([
+    tx.objectStore('items').get(item.clientId),
+    tx.objectStore('sessions').get(item.eventId),
+  ]);
+  if (current) await tx.objectStore('items').put({ ...current, reason, nextAttemptAt, reserved: false });
+  if (current?.reserved && session && usesShot(current.kind)) {
+    await tx.objectStore('sessions').put({ ...session, shotsUsed: Math.max(0, session.shotsUsed - 1) });
+  }
+  await tx.done;
+}
+
+/**
+ * The server no longer knows this phone, so nothing it had booked exists either: the next upload joins again, from zero.
+ * A token that arrived in the meantime is left alone.
+ */
+export async function forgetToken(eventId: string, token: string | null | undefined): Promise<void> {
+  const db = await queueDb();
+  const tx = db.transaction(['items', 'sessions'], 'readwrite');
+  const session = await tx.objectStore('sessions').get(eventId);
+  if (session?.token && session.token === token) {
+    await tx.objectStore('sessions').put({ ...session, token: null, shotsUsed: 0 });
+    for (const item of await tx.objectStore('items').index('event').getAll(eventId)) {
+      if (item.reserved) await tx.objectStore('items').put({ ...item, reserved: false });
+    }
+  }
+  await tx.done;
+}
+
+/** The guest scanned the code again. What was waiting for a new one goes out now. */
+export async function storeNewKey(eventId: string, key: string): Promise<void> {
+  const db = await queueDb();
+  const tx = db.transaction(['items', 'sessions'], 'readwrite');
+  const session = await tx.objectStore('sessions').get(eventId);
+  if (session) await tx.objectStore('sessions').put({ ...session, key });
+  for (const item of await tx.objectStore('items').index('event').getAll(eventId)) {
+    if (item.reason === 'code_required') await tx.objectStore('items').put({ ...item, reason: null, nextAttemptAt: 0 });
+  }
   await tx.done;
 }
 

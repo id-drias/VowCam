@@ -29,7 +29,7 @@ export function CameraFront({ title, note, sleeve, counter, pressed = false, cla
   const style = { '--sleeve': sleeve, '--print': print } as CSSProperties;
 
   return (
-    <div className={clsx('@container relative aspect-[640/408] w-full select-none', className)} style={style}>
+    <div className={clsx('film-theme @container relative aspect-[640/408] w-full select-none', className)} style={style}>
       {/* Plastic body, shutter and thumb wheel */}
       <svg viewBox="0 0 640 408" className="absolute inset-0 h-full w-full" aria-hidden="true">
         <g className="transition-transform duration-75" style={{ transform: pressed ? 'translateY(11px)' : undefined }}>

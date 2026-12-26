@@ -3,6 +3,7 @@ import { APIError, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
 import { magicLink } from 'better-auth/plugins/magic-link';
+import { buyerLocaleFrom, isBuyerLocale, type BuyerLocale } from '@/i18n/buyer';
 import { BRAND } from '@/lib/brand';
 import { getDb, schema, type Database } from '@/server/db';
 import { sendEmail } from '@/server/email';
@@ -36,7 +37,8 @@ function createAuth(db: Database) {
         async sendMagicLink({ email, url }, context) {
           const perEmail = await rateLimit(`sign-in:${email.toLowerCase()}`, 5, 15 * 60);
           // Keeps the form from being used to write to lots of strangers.
-          const network = clientNetwork(context?.headers ?? new Headers());
+          const headers = context?.headers ?? new Headers();
+          const network = clientNetwork(headers);
           const perNetwork = await rateLimit(`sign-in-from:${network}`, 30, 60 * 60);
           const refused = [perEmail, perNetwork].filter((limit) => !limit.allowed);
           if (refused.length > 0) {
@@ -45,7 +47,7 @@ function createAuth(db: Database) {
           }
           const link = confirmationLink(url);
           rememberSignInLink(email, link);
-          await sendEmail(signInEmail(email, link));
+          await sendEmail(signInEmail(email, link, handedOverLocale(url) ?? buyerLocaleFrom(headers)));
         },
       }),
       nextCookies(),
@@ -65,6 +67,14 @@ function confirmationLink(verifyUrl: string): string {
     if (value) confirm.searchParams.set(name, value);
   }
   return confirm.toString();
+}
+
+/** People who come from the website have its language in the address they return to. */
+export function handedOverLocale(verifyUrl: string): BuyerLocale | null {
+  const back = new URL(verifyUrl).searchParams.get('callbackURL') ?? '/';
+  if (!URL.canParse(back, verifyUrl)) return null;
+  const lang = new URL(back, verifyUrl).searchParams.get('lang');
+  return isBuyerLocale(lang) ? lang : null;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

@@ -45,11 +45,13 @@ interface EventFormProps {
   pendingLabel: string;
   /** The pass picked before there was an event, bought right after it is made. */
   pass?: Tier | null;
+  /** The language of the website they came from, remembered for the pages where they pay. */
+  locale?: string | null;
   /** Existing events keep their link, and changing it breaks printed signs. */
   existing?: boolean;
 }
 
-export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pass = null, existing = false }: EventFormProps) {
+export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pass = null, locale = null, existing = false }: EventFormProps) {
   const [state, submit] = useActionState(action, { errors: {} });
   const [values, setValues] = useState(initial);
   const [slugEdited, setSlugEdited] = useState(existing);
@@ -115,6 +117,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
     <form ref={form} action={submit} noValidate className="grid gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
       <input type="hidden" name="timezone" value={timezone} />
       {pass && <input type="hidden" name="pass" value={pass} />}
+      {locale && <input type="hidden" name="lang" value={locale} />}
 
       <aside className="lg:order-2">
         <div className="max-w-sm lg:sticky lg:top-8 lg:max-w-none">
@@ -168,7 +171,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
             hint={existing ? 'Changing this breaks QR codes you have already printed.' : 'This is where the QR code goes.'}
           >
             <div className="flex items-stretch">
-              <span className="hidden items-center border-2 border-e-0 border-ink bg-tint px-3 text-ink-soft sm:flex">
+              <span className="hidden items-center rounded-s-card border-2 border-e-0 border-ink bg-tint px-3 text-ink-soft sm:flex">
                 {siteHost}/e/
               </span>
               <input
@@ -212,7 +215,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
               value="disposable"
               checked={values.mode === 'disposable'}
               onChange={() => setValues((current) => ({ ...current, mode: 'disposable', reveal: 'delayed' }))}
-              label="Disposable camera"
+              label="Disposable Mode"
               description="Live camera only, with a film look. Nobody sees the results until they develop."
             />
             <TickOption
@@ -221,12 +224,12 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
               value="hybrid"
               checked={values.mode === 'hybrid'}
               onChange={() => setValues((current) => ({ ...current, mode: 'hybrid', reveal: revealEdited ? current.reveal : 'instant' }))}
-              label="Open album"
+              label="Open Hub Mode"
               description={
                 tier === 'free'
                   ? 'The camera plus uploads from the camera roll. Video and voice notes come with a paid pass.'
                   : tier === 'standard'
-                    ? 'The camera plus camera roll uploads and video clips. Voice notes come with the Pro pass.'
+                    ? `The camera plus camera roll uploads and video clips. Voice notes come with ${PLANS.pro.name}.`
                     : 'The camera plus camera roll uploads, video clips and voice notes.'
               }
             />
@@ -284,9 +287,12 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
                         key={label}
                         type="button"
                         onClick={() => pickReveal(local!)}
+                        aria-pressed={values.revealLocal === local}
                         className={clsx(
-                          'min-h-11 font-semibold underline decoration-2 underline-offset-4',
-                          values.revealLocal === local ? 'text-ink decoration-amber' : 'text-blue hover:text-blue-dark',
+                          'min-h-11 font-semibold',
+                          values.revealLocal === local
+                            ? 'rounded-card bg-ink px-3.5 text-white'
+                            : 'text-blue underline decoration-2 underline-offset-4 hover:text-blue-dark',
                         )}
                       >
                         {label}
@@ -448,7 +454,7 @@ export function EventForm({ action, initial, tier, submitLabel, pendingLabel, pa
           </div>
         </FormSection>
 
-        <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t-2 border-ink bg-white px-5 py-4 sm:mx-0 sm:px-0">
+        <div className="sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t-2 border-ink bg-cream px-5 py-4 sm:mx-0 sm:px-0">
           <SubmitButton size="lg" pendingLabel={pendingLabel}>
             {submitLabel}
           </SubmitButton>

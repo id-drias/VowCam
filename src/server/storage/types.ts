@@ -31,8 +31,8 @@ export interface StorageDriver {
   signUpload(request: PutRequest): Promise<UploadTarget>;
   signDownload(key: string, options?: GetOptions): Promise<string>;
   head(key: string): Promise<StoredObject | null>;
-  /** First bytes of a file, for signature checks. */
-  readStart(key: string, length: number): Promise<Uint8Array>;
+  /** Part of a file, for looking at what it says about itself. */
+  readBytes(key: string, start: number, length: number): Promise<Uint8Array>;
   read(key: string): Promise<Readable>;
   write(key: string, body: Uint8Array, contentType: string): Promise<void>;
   remove(keys: string[]): Promise<void>;

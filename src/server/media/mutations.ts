@@ -1,10 +1,12 @@
 import 'server-only';
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { getDb, schema } from '@/server/db';
-import { decreaseMediaCount } from '@/server/events/mutations';
-import { getStorage } from '@/server/storage';
+import { dropBookings } from '@/server/guest/uploads';
+import { noteDropped, removeFiles } from './files';
+import { settleReports, tellReporters } from './reports';
+import { giveBackRoom, switchBlock } from './room';
 
-const { events, guestSessions, mediaItems } = schema;
+const { mediaItems } = schema;
 
 export interface MediaFlags {
   isApproved?: boolean;
@@ -17,39 +19,40 @@ export async function flagMedia(eventId: string, ids: string[], flags: MediaFlag
   if (ids.length === 0) return;
   const db = await getDb();
   const showsNow = flags.isApproved === true || flags.isHidden === false;
-  await db
-    .update(mediaItems)
-    // The live screen asks for "what became visible since"; approving or unhiding counts as new.
-    .set({ ...flags, ...(showsNow ? { readyAt: new Date() } : {}) })
-    .where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids), isNotNull(mediaItems.readyAt)));
+  const answers = await db.transaction(async (tx) => {
+    const changed = await tx
+      .update(mediaItems)
+      // The live screen asks for "what became visible since"; approving or unhiding counts as new.
+      .set({ ...flags, ...(showsNow ? { readyAt: new Date() } : {}) })
+      .where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids), isNotNull(mediaItems.readyAt)))
+      .returning({ id: mediaItems.id });
+    // Hiding or showing a photo also answers whoever reported it.
+    return flags.isHidden === undefined ? [] : settleReports(tx, changed.map(({ id }) => id), flags.isHidden ? 'removed' : 'kept');
+  });
+  await tellReporters(answers);
 }
 
 /** Deletes for good: rows, originals, thumbnails and clean copies. */
 export async function deleteMedia(eventId: string, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const db = await getDb();
-  const removed = await db.transaction(async (tx) => {
+  const { keys, answers } = await db.transaction(async (tx) => {
+    const mine = await tx.select({ id: mediaItems.id }).from(mediaItems).where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids)));
+    const answers = await settleReports(tx, mine.map(({ id }) => id), 'removed');
     const rows = await tx
       .delete(mediaItems)
       .where(and(eq(mediaItems.eventId, eventId), inArray(mediaItems.id, ids)))
-      .returning({ original: mediaItems.storageKey, thumbnail: mediaItems.thumbnailKey, clean: mediaItems.cleanKey });
-    if (rows.length > 0) {
-      await tx
-        .update(events)
-        .set({ mediaCount: decreaseMediaCount(rows.length) })
-        .where(eq(events.id, eventId));
-    }
-    return rows;
+      .returning();
+    await giveBackRoom(tx, eventId, rows);
+    return { keys: await noteDropped(tx, rows), answers };
   });
-  const keys = removed.flatMap((row) => [row.original, row.thumbnail, row.clean]).filter((key): key is string => key !== null);
-  await getStorage().remove(keys);
+  await removeFiles(keys);
+  await tellReporters(answers);
 }
 
 /** Stops a phone from adding anything and takes its pictures out of sight. Undoing it brings them back as they were. */
 export async function setGuestBlocked(eventId: string, guestId: string, isBlocked: boolean): Promise<void> {
   const db = await getDb();
-  await db
-    .update(guestSessions)
-    .set({ isBlocked })
-    .where(and(eq(guestSessions.id, guestId), eq(guestSessions.eventId, eventId)));
+  await db.transaction((tx) => switchBlock(tx, eventId, guestId, isBlocked));
+  if (isBlocked) await dropBookings(eventId, [guestId]);
 }

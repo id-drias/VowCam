@@ -16,8 +16,8 @@ export function expectNoPageErrors(): void {
 let hosts = 0;
 
 /** Hosts sign in from their own homes. From one address, the sixth sign-in within a minute is refused. */
-export const newHostPage = async (browser: Browser): Promise<Page> =>
-  watch(await browser.newPage({ extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${++hosts}` } }));
+export const newHostPage = async (browser: Browser, locale = 'en-US'): Promise<Page> =>
+  watch(await browser.newPage({ locale, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${++hosts}` } }));
 
 /** Signs in through the real email flow; without an email provider the page shows the link itself. */
 export async function signInAsHost(page: Page, returnTo = '/dashboard'): Promise<string> {
@@ -31,9 +31,18 @@ export async function signInAsHost(page: Page, returnTo = '/dashboard'): Promise
   return email;
 }
 
+/** From the order page to the pass. */
+export async function orderAndPay(page: Page, price: string): Promise<void> {
+  await page.getByText('I have read and accept the terms').click();
+  await page.getByText('Please start my pass right away').click();
+  await page.getByRole('button', { name: `Order and pay ${price}` }).click();
+  await page.getByRole('button', { name: 'Pretend to pay' }).click();
+  await expect(page.getByText('Payment received')).toBeVisible();
+}
+
 export interface EventOptions {
   title?: string;
-  mode?: 'Disposable camera' | 'Open album';
+  mode?: 'Disposable Mode' | 'Open Hub Mode';
   shots?: string;
   reveal?: 'instant' | 'delayed';
   approve?: boolean;
@@ -68,9 +77,8 @@ export async function createEvent(page: Page, options: EventOptions = {}): Promi
 
   if (options.pass) {
     await page.goto(`/dashboard/events/${id}/pass`);
-    await page.getByRole('button', { name: `Upgrade for ${options.pass}` }).click();
-    await page.getByRole('button', { name: 'Pretend to pay' }).click();
-    await expect(page.getByText('Payment received')).toBeVisible();
+    await page.getByRole('link', { name: `Upgrade for ${options.pass}` }).click();
+    await orderAndPay(page, options.pass);
   }
   return { id, title, guestPath, code: guestPath.split('k=')[1]! };
 }

@@ -83,7 +83,7 @@ describe('events', () => {
     expect(await listHostEvents(stranger.id)).toEqual([]);
   });
 
-  it('keep clean originals only on the Pro pass', async () => {
+  it('keep clean originals only on the top pass', async () => {
     const wants = input({ keepOriginals: 'on', slug: 'originals-test' });
     const standard = await updateEvent(await seedEvent({ tier: 'standard' }), wants);
     expect(standard).toMatchObject({ ok: true, event: { keepOriginals: false } });
@@ -114,16 +114,16 @@ describe('events', () => {
 
 describe('details filled in on the website', () => {
   it('fill in the form and survive signing in', () => {
-    const { values, pass, path } = readHandOff({ title: ' Zoé & Jean-Luc ', date: '2027-06-12', mode: 'hybrid', pass: 'pro' });
+    const { values, pass, locale, path } = readHandOff({ title: ' Zoé & Jean-Luc ', date: '2027-06-12', mode: 'hybrid', pass: 'pro', lang: 'fr' });
     expect(values).toMatchObject({ title: 'Zoé & Jean-Luc', slug: 'zoe-and-jean-luc', eventDate: '2027-06-12', mode: 'hybrid', reveal: 'instant', revealLocal: '2027-06-13T10:00' });
-    expect(pass).toBe('pro');
+    expect([pass, locale]).toEqual(['pro', 'fr']);
     expect(safePath(path)).toBe(path);
-    expect(readHandOff(Object.fromEntries(new URL(path, 'http://x').searchParams))).toEqual({ values, pass, path });
+    expect(readHandOff(Object.fromEntries(new URL(path, 'http://x').searchParams))).toEqual({ values, pass, locale, path });
   });
 
   it('leave a plain form when there are none, or when they make no sense', () => {
-    expect(readHandOff({})).toEqual({ values: NEW_EVENT_VALUES, pass: null, path: '/dashboard/new' });
-    expect(readHandOff({ title: ['a', 'b'], date: '2027-02-31', mode: 'x', pass: 'free', next: '//evil.example' })).toEqual(readHandOff({}));
+    expect(readHandOff({})).toEqual({ values: NEW_EVENT_VALUES, pass: null, locale: null, path: '/dashboard/new' });
+    expect(readHandOff({ title: ['a', 'b'], date: '2027-02-31', mode: 'x', pass: 'free', lang: 'de', next: '//evil.example' })).toEqual(readHandOff({}));
     expect(readHandOff({ title: 'x'.repeat(200) }).values.title).toHaveLength(80);
   });
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Sprockets } from '@/components/brand/film-frames';
 
-const C = { ink: '#13235b', blue: '#0f5bd7', sky: '#8db8f5', tint: '#cfdff8', white: '#fff', amber: '#f0a428', tomato: '#d93a24', peony: '#ee72a4', skin: '#c98a5b' };
+const C = { ink: '#223632', blue: '#4b655f', sky: '#b7c7c1', tint: '#dadcd6', white: '#fff', amber: '#d4af37', tomato: '#e67e5e', peony: '#efb9a6', skin: '#c98a5b' };
 
 function OrderFormArt() {
   return (
@@ -133,7 +133,7 @@ export function FilmStrip() {
   return (
     <div className="overflow-x-auto bg-ink text-white [scrollbar-width:thin]" tabIndex={0} role="region" aria-label="How it works, four steps">
       <div className="min-w-max lg:min-w-0">
-        <Sprockets hole="#fff" />
+        <Sprockets hole="var(--color-cream)" />
         <ol className="mx-auto flex max-w-[96rem] gap-4 px-5 sm:px-8 lg:grid lg:grid-cols-4">
           {FRAMES.map((frame) => (
             <li key={frame.number} className="w-72 shrink-0 lg:w-auto">
@@ -148,7 +148,7 @@ export function FilmStrip() {
             </li>
           ))}
         </ol>
-        <Sprockets hole="#fff" />
+        <Sprockets hole="var(--color-cream)" />
       </div>
     </div>
   );

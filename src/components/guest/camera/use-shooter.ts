@@ -9,7 +9,7 @@ import { stampText } from '@/client/film/date-stamp';
 import { developShot, pageCanvas } from '@/client/film/film-lab';
 import type { RawShot } from '@/client/film/process-shot';
 import { FileProblem, prepareFile, previewVideo } from '@/client/image/prepare-file';
-import { baseMimeType } from '@/lib/media-rules';
+import { baseMimeType, isTooLong } from '@/lib/media-rules';
 import { useGuestContext } from '../context';
 
 /** Long enough for the wheel to turn, short enough not to miss the next kiss. */
@@ -157,6 +157,7 @@ export function useShooter({ camera, video: videoRef, finder, facing, digitalZoo
       try {
         const ready = await prepareFile(file);
         if (!event.kinds.includes(ready.kind)) throw new FileProblem('unsupported');
+        if (isTooLong(ready.kind, ready.durationMs, event.maxVideoSeconds)) throw new FileProblem('too_long');
         await keep(async () => {
           await add({
             kind: ready.kind,
@@ -172,8 +173,9 @@ export function useShooter({ camera, video: videoRef, finder, facing, digitalZoo
           });
         });
       } catch (error) {
-        const tooBig = error instanceof FileProblem && error.problem === 'too_big';
-        setNotice(tooBig ? t.fileTooBig(file.name) : t.fileNotSupported(file.name));
+        const problem = error instanceof FileProblem ? error.problem : 'unsupported';
+        if (problem === 'too_long') setNotice(t.clipTooLong(file.name, event.maxVideoSeconds));
+        else setNotice(problem === 'too_big' ? t.fileTooBig(file.name) : t.fileNotSupported(file.name));
       }
     }
     if (allowed.length < chosen.length) setNotice(t.onlySome(allowed.length));

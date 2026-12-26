@@ -1,18 +1,22 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { Tier } from '@/lib/plans';
+import { z } from 'zod';
+import { BUYER_COOKIE, isBuyerLocale, type BuyerLocale } from '@/i18n/buyer/locale';
+import { TERMS_VERSION, type Consent } from '@/lib/orders';
+import { isUpgrade, type Tier } from '@/lib/plans';
 import { getAppUrl } from '@/server/app-url';
 import { getAuth } from '@/server/auth';
 import { requireHost } from '@/server/auth/session';
 import type { EventRow } from '@/server/db/schema';
 import { paymentMode, settlePayment, startCheckout } from '@/server/payments';
+import { hasOpenWithdrawal, withdraw } from '@/server/payments/orders';
 import { rateLimit } from '@/server/rate-limit';
 import { paidTier } from './hand-off';
 import { parseEventForm, type EventFormState } from './input';
-import { createEvent, deleteEvent, revealNow, setEventActive, updateEvent } from './mutations';
+import { changeGuestCode, createEvent, deleteEvent, revealNow, setEventActive, updateEvent } from './mutations';
 import { getHostEvent } from './queries';
 
 /** Every action starts here: signed in, and the event is theirs. */
@@ -36,6 +40,9 @@ export async function createEventAction(_previous: EventFormState, formData: For
   const result = await createEvent(host.id, parsed.input);
   if (!result.ok) return fieldError(result.field, result.message);
   refreshHostPages();
+  // The language they read the website in, for the pages where they pay.
+  const locale = formData.get('lang');
+  if (isBuyerLocale(locale)) (await cookies()).set(BUYER_COOKIE, locale, { path: '/', maxAge: 365 * 24 * 60 * 60, sameSite: 'lax' });
   const pass = paymentMode() === 'unavailable' ? null : paidTier(formData.get('pass'));
   redirect(`/dashboard/events/${result.event.id}${pass ? `/pass?pick=${pass}` : '?new=1'}`);
 }
@@ -60,6 +67,11 @@ export async function setEventActiveAction(eventId: string, isActive: boolean): 
   refreshHostPages();
 }
 
+export async function changeGuestCodeAction(eventId: string): Promise<void> {
+  await changeGuestCode(await ownEvent(eventId));
+  refreshHostPages();
+}
+
 export async function revealNowAction(eventId: string): Promise<void> {
   const event = await ownEvent(eventId);
   await revealNow(event.id);
@@ -75,20 +87,37 @@ export async function deleteEventAction(eventId: string, formData: FormData): Pr
   redirect('/dashboard?deleted=1');
 }
 
-export async function startCheckoutAction(eventId: string, tier: Tier): Promise<void> {
+/** Only from the order page: it carries what the buyer ticked, and which terms they had in front of them, in which language. */
+export async function startCheckoutAction(eventId: string, tier: Tier, termsVersion: string, locale: BuyerLocale, formData: FormData): Promise<void> {
   const host = await requireHost();
   const event = await getHostEvent(eventId, host.id);
   if (!event) redirect('/dashboard');
-  redirect(await startCheckout(event, host, tier, await getAppUrl()));
+  const orderPage = `/dashboard/events/${event.id}/pass/order?pick=${tier}`;
+  if (termsVersion !== TERMS_VERSION) redirect(`${orderPage}&problem=changed`);
+  if (!(['terms', 'start'] satisfies Consent[]).every((name) => formData.get(name) === 'on')) redirect(`${orderPage}&problem=tick`);
+  // The pass may have changed in another tab.
+  if (!isUpgrade(event.tier, tier) || (await hasOpenWithdrawal(event.id))) redirect(`/dashboard/events/${event.id}/pass`);
+  redirect(await startCheckout(event, host, tier, await getAppUrl(), { termsVersion, locale: isBuyerLocale(locale) ? locale : 'en', at: new Date() }));
+}
+
+const withdrawalSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.email().max(200) });
+
+export async function withdrawAction(orderId: string, formData: FormData): Promise<void> {
+  const host = await requireHost('/dashboard/orders');
+  const statement = withdrawalSchema.safeParse(Object.fromEntries(formData));
+  if (!statement.success) redirect(`/dashboard/orders/${orderId}/withdraw?problem=details`);
+  const done = await withdraw(orderId, host.id, statement.data);
+  refreshHostPages();
+  redirect(`/dashboard/orders${done ? `?withdrawn=${orderId}` : ''}`);
 }
 
 /** Development only: stands in for the card form when Stripe has no keys. */
 export async function payTestCheckoutAction(eventId: string, checkoutId: string): Promise<void> {
   const event = await ownEvent(eventId);
   if (paymentMode() !== 'test' || !checkoutId.startsWith('test_')) redirect(`/dashboard/events/${event.id}/pass`);
-  const result = await settlePayment(checkoutId, `test_payment_${Date.now()}`);
+  await settlePayment(checkoutId, `test_payment_${Date.now()}`);
   refreshHostPages();
-  redirect(`/dashboard/events/${event.id}/pass${result?.payment.status === 'paid' ? '?paid=1' : ''}`);
+  redirect(`/dashboard/events/${event.id}/pass?checkout=${checkoutId}`);
 }
 
 export async function signOutAction(): Promise<void> {

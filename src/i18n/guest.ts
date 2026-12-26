@@ -74,6 +74,7 @@ const en = {
   storageFull: 'Your phone is out of space. Free some up and try again.',
   fileNotSupported: (name: string) => `${name} is not a photo or video we can take.`,
   fileTooBig: (name: string) => `${name} is too big.`,
+  clipTooLong: (name: string, seconds: number) => `${name} is too long. This event takes clips up to ${seconds} seconds.`,
   onlySome: (count: number) => `Added the first ${count}. You have no more shots left.`,
 
   // Waiting to send
@@ -95,12 +96,16 @@ const en = {
   statusSending: 'Sending',
   reasons: {
     shot_limit: 'You had no shots left',
-    roll_full: 'The event’s trial roll is full. This sends itself if the hosts make room',
+    roll_full: 'The event’s free album is full. This sends itself if the hosts make room',
     event_full: 'The event has no places left. This sends itself if the hosts make room',
     paused: 'Taken after the camera closed',
     blocked: 'The hosts turned off uploads from this phone',
     not_allowed: 'The hosts don’t accept this kind of file',
     bad_file: 'This file can’t be read',
+    storage_full: 'The event has no storage left. This sends itself if the hosts make room',
+    guest_full: 'You have sent as much as one guest can. This sends itself if the hosts make room',
+    too_long: 'This is longer than the event takes',
+    code_required: 'The hosts changed the code. Scan the new QR code and this sends itself',
     other: 'The server would not take it',
   } as Record<string, string>,
 
@@ -228,6 +233,7 @@ const fr: GuestStrings = {
   storageFull: 'Votre téléphone n’a plus de place. Libérez-en un peu et réessayez.',
   fileNotSupported: (name) => `${name} n’est pas une photo ou une vidéo que nous acceptons.`,
   fileTooBig: (name) => `${name} est trop lourd.`,
+  clipTooLong: (name, seconds) => `La vidéo ${name} est trop longue. Cet événement accepte des vidéos de ${seconds} secondes maximum.`,
   onlySome: (count) => `Les ${count} premières sont ajoutées. Il ne vous reste plus de photos.`,
 
   waiting: plural('fr', { one: '# en attente de réseau', other: '# en attente de réseau' }),
@@ -248,12 +254,16 @@ const fr: GuestStrings = {
   statusSending: 'Envoi en cours',
   reasons: {
     shot_limit: 'Vous n’aviez plus de photos',
-    roll_full: 'La pellicule d’essai de l’événement est pleine. L’envoi se fera tout seul si les hôtes font de la place',
+    roll_full: 'L’album gratuit de l’événement est plein. L’envoi se fera tout seul si les hôtes font de la place',
     event_full: 'L’événement n’a plus de place. L’envoi se fera tout seul si les hôtes font de la place',
     paused: 'Prise après la fermeture',
     blocked: 'Les hôtes ont désactivé l’envoi depuis ce téléphone',
     not_allowed: 'Les hôtes n’acceptent pas ce type de fichier',
     bad_file: 'Ce fichier est illisible',
+    storage_full: 'L’événement n’a plus d’espace de stockage. L’envoi se fera tout seul si les hôtes font de la place',
+    guest_full: 'Vous avez atteint la limite d’envoi par invité. L’envoi se fera tout seul si les hôtes font de la place',
+    too_long: 'C’est plus long que ce que l’événement accepte',
+    code_required: 'Les hôtes ont changé le code. Scannez le nouveau QR code et l’envoi se fera tout seul',
     other: 'Le serveur l’a refusée',
   },
 
@@ -375,6 +385,7 @@ const es: GuestStrings = {
   storageFull: 'Tu teléfono no tiene espacio. Libera un poco e inténtalo de nuevo.',
   fileNotSupported: (name) => `${name} no es una foto o un vídeo que aceptemos.`,
   fileTooBig: (name) => `${name} pesa demasiado.`,
+  clipTooLong: (name, seconds) => `${name} dura demasiado. Este evento acepta vídeos de hasta ${seconds} segundos.`,
   onlySome: (count) => `Añadidas las primeras ${count}. No te quedan más fotos.`,
 
   waiting: plural('es', { one: '# esperando cobertura', other: '# esperando cobertura' }),
@@ -395,12 +406,16 @@ const es: GuestStrings = {
   statusSending: 'Enviando',
   reasons: {
     shot_limit: 'No te quedaban fotos',
-    roll_full: 'El carrete de prueba del evento está lleno. Se enviará solo si los anfitriones hacen sitio',
+    roll_full: 'El álbum gratuito del evento está lleno. Se enviará solo si los anfitriones hacen sitio',
     event_full: 'El evento no tiene más plazas. Se enviará solo si los anfitriones hacen sitio',
     paused: 'Hecha después de cerrar la cámara',
     blocked: 'Los anfitriones desactivaron los envíos desde este teléfono',
     not_allowed: 'Los anfitriones no aceptan este tipo de archivo',
     bad_file: 'No se puede leer este archivo',
+    storage_full: 'El evento no tiene más espacio. Se enviará solo si los anfitriones hacen sitio',
+    guest_full: 'Has enviado todo lo que puede enviar un invitado. Se enviará solo si los anfitriones hacen sitio',
+    too_long: 'Dura más de lo que acepta el evento',
+    code_required: 'Los anfitriones cambiaron el código. Escanea el nuevo código QR y se enviará solo',
     other: 'El servidor no la aceptó',
   },
 
@@ -528,6 +543,7 @@ const ar: GuestStrings = {
   storageFull: 'لا توجد مساحة كافية في هاتفك. أفرغ بعضها وحاول مرة أخرى.',
   fileNotSupported: (name) => `لا يمكننا قبول الملف ${name}.`,
   fileTooBig: (name) => `الملف ${name} كبير جدًا.`,
+  clipTooLong: (name, seconds) => `الفيديو ${name} طويل جدًا. يقبل هذا الحفل مقاطع حتى ${seconds} ثانية.`,
   onlySome: (count) => `أُضيفت أول ${count}. لم تبق لديك لقطات.`,
 
   waiting: plural('ar', { other: '# بانتظار الشبكة' }),
@@ -548,12 +564,16 @@ const ar: GuestStrings = {
   statusSending: 'جارٍ الإرسال',
   reasons: {
     shot_limit: 'لم تبق لديك لقطات',
-    roll_full: 'امتلأ الفيلم التجريبي لهذا الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
+    roll_full: 'امتلأ الألبوم المجاني لهذا الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
     event_full: 'لا توجد أماكن متبقية في الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
     paused: 'التُقطت بعد إغلاق الكاميرا',
     blocked: 'أوقف أصحاب الحفل الإرسال من هذا الهاتف',
     not_allowed: 'لا يقبل أصحاب الحفل هذا النوع من الملفات',
     bad_file: 'تعذرت قراءة هذا الملف',
+    storage_full: 'لم تعد هناك مساحة تخزين في الحفل. سيُرسل وحده إذا وفّر المضيفون مكانًا',
+    guest_full: 'أرسلت أقصى ما يمكن لضيف واحد. سيُرسل وحده إذا وفّر المضيفون مكانًا',
+    too_long: 'أطول مما يقبله هذا الحفل',
+    code_required: 'غيّر أصحاب الحفل الرمز. امسح رمز QR الجديد وسيُرسل وحده',
     other: 'رفض الخادم هذا الملف',
   },
 

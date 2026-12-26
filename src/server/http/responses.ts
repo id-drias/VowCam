@@ -9,9 +9,12 @@ export type GuestErrorCode =
   | 'paused'
   | 'event_full'
   | 'roll_full'
+  | 'storage_full'
+  | 'guest_full'
   | 'shot_limit'
   | 'not_allowed'
   | 'bad_file'
+  | 'too_long'
   | 'missing_file'
   | 'locked'
   | 'too_many_requests'
@@ -25,9 +28,12 @@ const STATUS: Record<GuestErrorCode, number> = {
   paused: 403,
   event_full: 403,
   roll_full: 403,
+  storage_full: 403,
+  guest_full: 403,
   shot_limit: 403,
   not_allowed: 403,
   bad_file: 422,
+  too_long: 422,
   missing_file: 409,
   locked: 423,
   too_many_requests: 429,

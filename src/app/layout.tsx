@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { preload } from 'react-dom';
 import { BRAND } from '@/lib/brand';
 import './globals.css';
 
@@ -18,13 +17,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#ffffff',
+  themeColor: '#faf9f5',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  for (const font of ['special-gothic-latin', 'special-gothic-expanded-latin']) {
-    preload(`/fonts/${font}.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' });
-  }
   return (
     <html lang="en">
       <body>{children}</body>

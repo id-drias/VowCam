@@ -1,8 +1,9 @@
 import 'server-only';
 import { PDFDocument, rgb } from 'pdf-lib';
 import sharp from 'sharp';
+import { LOGO_PARTS, LOGO_SIZE } from '@/lib/logo';
 import { qrMatrix } from '@/lib/qr';
-import { IDENTITY, multiply, rectPath, transformPath, type Matrix } from './geometry';
+import { IDENTITY, multiply, rectPath, scale, transformPath, translate, type Matrix } from './geometry';
 import type { TextBlock } from './text';
 
 const MM_PER_INCH = 25.4;
@@ -82,12 +83,23 @@ export class Sheet {
     return (size / (qrMatrix(text).size + 8)) * 4;
   }
 
+  /** The empty border to add on each side when the pattern alone is to be this wide. */
+  quietZoneAround(text: string, pattern: number): number {
+    return (pattern / qrMatrix(text).size) * 4;
+  }
+
   /** A QR code with its quiet zone, always dark on light because some phones cannot read the reverse. */
   qr(text: string, x: number, y: number, size: number, { dark = '#0b1640', light = '#ffffff', radius = 0 } = {}): void {
     const matrix = qrMatrix(text);
     const square = size / (matrix.size + 8);
     this.rect(x, y, size, size, light, radius);
     this.path(absolute(matrix.path), dark, [square, 0, 0, square, x + square * 4, y + square * 4]);
+  }
+
+  /** Our logo. `mono` prints all of it in the one ink. */
+  logo(x: number, y: number, width: number, { ink, mono = false }: { ink: string; mono?: boolean }): void {
+    const matrix = multiply(translate(x, y), scale(width / LOGO_SIZE.width));
+    for (const { path, color = ink } of LOGO_PARTS) this.path(path, mono ? ink : color, matrix);
   }
 
   toSvg(): string {

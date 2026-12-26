@@ -1,23 +1,23 @@
 import Link from 'next/link';
-import { LogoMark } from '@/components/brand/logo';
+import { Logo } from '@/components/brand/logo';
+import { buyerStrings, type BuyerLocale } from '@/i18n/buyer';
 import { BRAND } from '@/lib/brand';
 
-export function SiteFooter() {
+export function SiteFooter({ locale = 'en' }: { locale?: BuyerLocale }) {
+  const { footer } = buyerStrings(locale);
   return (
-    <footer className="on-amber bg-amber">
+    <footer className="bg-ink text-white">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-10 gap-y-6 px-5 py-10 sm:px-8">
-        <div className="flex items-center gap-3">
-          <span className="rounded-card bg-white p-1.5">
-            <LogoMark className="h-8 w-8" />
-          </span>
-          <span className="font-display text-lg">{BRAND.name}</span>
-        </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-7 gap-y-2 font-semibold">
+        <Logo />
+        <nav aria-label={footer.label} className="flex flex-wrap gap-x-7 gap-y-2 font-semibold">
           <Link href="/privacy" className="inline-flex min-h-11 items-center hover:underline">
-            Privacy
+            {footer.privacy}
           </Link>
           <Link href="/terms" className="inline-flex min-h-11 items-center hover:underline">
-            Terms
+            {footer.terms}
+          </Link>
+          <Link href="/dashboard/orders" className="inline-flex min-h-11 items-center hover:underline">
+            {footer.withdraw}
           </Link>
           <a href={`mailto:${BRAND.supportEmail}`} className="inline-flex min-h-11 items-center hover:underline">
             {BRAND.supportEmail}

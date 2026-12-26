@@ -46,7 +46,8 @@ describe.skipIf(!TEST_S3_ENDPOINT)('an S3-compatible bucket', () => {
     const target = await storage.signUpload({ key, contentType: 'image/jpeg', contentLength: bytes.length });
     expect((await send(target, bytes)).status).toBe(200);
     expect(await storage.head(key)).toEqual({ size: 5000, contentType: 'image/jpeg' });
-    expect(await storage.readStart(key, 16)).toEqual(bytes.subarray(0, 16));
+    expect(await storage.readBytes(key, 0, 16)).toEqual(bytes.subarray(0, 16));
+    expect(await storage.readBytes(key, 4, 8)).toEqual(bytes.subarray(4, 12));
   });
 
   it('refuses a bigger file or another type on the same link', async () => {
